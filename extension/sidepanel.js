@@ -3209,7 +3209,10 @@ safePost({ type: "ready", lang: __lang });
     function animate(now) {
       const elapsed = Math.min(0.05, Math.max(0, (now - lastFrameAt) / 1000));
       lastFrameAt = now;
-      const hasSpectrum = waveSpectrum.length > 0 && now - waveSpectrumAt < 700;
+      const hasSpectrum =
+        waveSpectrum.length > 0 &&
+        now - waveSpectrumAt < 700 &&
+        waveSpectrum.some((value) => Number(value) > 0);
       const time = now / 1000;
       let overall = 0;
       if (hasSpectrum) {

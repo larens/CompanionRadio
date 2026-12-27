@@ -41,6 +41,16 @@ let activePlaybackStartedAt = 0;
 let activePlaybackFeedbackSent = false;
 let playbackDiagnostic = null;
 
+function detachSpectrumSource(audio) {
+  const entry = spectrumSources.get(audio);
+  if (!entry) return;
+  spectrumSources.delete(audio);
+  try { entry.source.disconnect(); } catch {}
+  try {
+    if (entry.track?.readyState !== "ended") entry.track?.stop();
+  } catch {}
+}
+
 function ensureAudioAnalyser(audio) {
   if (!audio) return false;
   try {
@@ -53,7 +63,12 @@ function ensureAudioAnalyser(audio) {
       audioAnalyser.smoothingTimeConstant = 0.72;
       spectrumData = new Uint8Array(audioAnalyser.frequencyBinCount);
     }
-    if (!spectrumSources.has(audio)) {
+    let entry = spectrumSources.get(audio);
+    if (entry?.track?.readyState === "ended") {
+      detachSpectrumSource(audio);
+      entry = null;
+    }
+    if (!entry) {
       if (typeof audio.captureStream !== "function") {
         spectrumAvailable = false;
         return false;
@@ -66,7 +81,7 @@ function ensureAudioAnalyser(audio) {
       }
       const source = audioContext.createMediaStreamSource(stream);
       source.connect(audioAnalyser);
-      spectrumSources.set(audio, source);
+      spectrumSources.set(audio, { source, stream, track: tracks[0] });
     }
     spectrumAvailable = true;
     if (audioContext.state === "suspended") {
@@ -342,6 +357,7 @@ async function continueAfterPlaybackFailure(index, error, context) {
 }
 
 function resetAudioElement(audio) {
+  detachSpectrumSource(audio);
   try {
     audio.pause();
   } catch {}
@@ -817,6 +833,7 @@ async function playAt(index) {
   await clearPreload("manual-play");
   if (token !== playRequestToken) return snapshotState();
 
+  detachSpectrumSource(activeAudio);
   activeAudio.src = streamUrl;
   activeAudio.currentTime = 0;
   activeAudio.load();
