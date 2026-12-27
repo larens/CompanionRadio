@@ -6,6 +6,15 @@ const audioA = new Audio();
 const audioB = new Audio();
 audioA.preload = "auto";
 audioB.preload = "auto";
+audioA.crossOrigin = "anonymous";
+audioB.crossOrigin = "anonymous";
+
+let audioContext = null;
+let audioAnalyser = null;
+let spectrumData = null;
+let spectrumTimer = null;
+let spectrumAvailable = false;
+const spectrumSources = new WeakMap();
 
 let queue = [];
 let queueIndex = -1;
@@ -31,6 +40,89 @@ let lastProgressBroadcastAt = 0;
 let activePlaybackStartedAt = 0;
 let activePlaybackFeedbackSent = false;
 let playbackDiagnostic = null;
+
+function ensureAudioAnalyser(audio) {
+  if (!audio) return false;
+  try {
+    if (!audioContext) {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) return false;
+      audioContext = new Context();
+      audioAnalyser = audioContext.createAnalyser();
+      audioAnalyser.fftSize = 512;
+      audioAnalyser.smoothingTimeConstant = 0.72;
+      spectrumData = new Uint8Array(audioAnalyser.frequencyBinCount);
+    }
+    if (!spectrumSources.has(audio)) {
+      if (typeof audio.captureStream !== "function") {
+        spectrumAvailable = false;
+        return false;
+      }
+      const stream = audio.captureStream();
+      const tracks = typeof stream?.getAudioTracks === "function" ? stream.getAudioTracks() : [];
+      if (!tracks.length) {
+        spectrumAvailable = false;
+        return false;
+      }
+      const source = audioContext.createMediaStreamSource(stream);
+      source.connect(audioAnalyser);
+      spectrumSources.set(audio, source);
+    }
+    spectrumAvailable = true;
+    if (audioContext.state === "suspended") {
+      void audioContext.resume().catch(() => {});
+    }
+    return true;
+  } catch (error) {
+    spectrumAvailable = false;
+    console.warn("[offscreen] audio analyser unavailable", error);
+    return false;
+  }
+}
+
+function sampleSpectrumLevels() {
+  if (!audioAnalyser || !spectrumData) return [];
+  audioAnalyser.getByteFrequencyData(spectrumData);
+  const bars = 24;
+  const nyquist = Math.max(1, audioContext?.sampleRate ? audioContext.sampleRate / 2 : 24000);
+  const usableBins = Math.max(1, Math.min(spectrumData.length, Math.floor((12000 / nyquist) * spectrumData.length)));
+  const minHz = 40;
+  const maxHz = 12000;
+  const levels = new Array(bars).fill(0);
+  for (let i = 0; i < bars; i += 1) {
+    const hz0 = minHz * Math.pow(maxHz / minHz, i / bars);
+    const hz1 = minHz * Math.pow(maxHz / minHz, (i + 1) / bars);
+    const start = Math.max(0, Math.min(usableBins - 1, Math.floor((hz0 / nyquist) * spectrumData.length)));
+    const end = Math.max(start + 1, Math.min(usableBins, Math.ceil((hz1 / nyquist) * spectrumData.length)));
+    let sum = 0;
+    for (let j = start; j < end && j < usableBins; j += 1) sum += spectrumData[j];
+    levels[i] = Math.round(sum / Math.max(1, end - start));
+  }
+  return levels;
+}
+
+function startSpectrumBroadcast() {
+  if (spectrumTimer || !spectrumAvailable) return;
+  spectrumTimer = setInterval(() => {
+    if (!audioContext || !spectrumAvailable) return;
+    if (audioContext.state === "suspended") {
+      void audioContext.resume().catch(() => {});
+    }
+    const levels = sampleSpectrumLevels();
+    if (!levels.length) return;
+    void chrome.runtime.sendMessage({ type: "player.spectrumBroadcast", levels }).catch(() => {});
+  }, 100);
+}
+
+function stopSpectrumBroadcast() {
+  if (spectrumTimer) {
+    clearInterval(spectrumTimer);
+    spectrumTimer = null;
+  }
+  try {
+    void chrome.runtime.sendMessage({ type: "player.spectrumBroadcast", levels: [] }).catch(() => {});
+  } catch {}
+}
 
 function cloneTrack(track) {
   if (!track || typeof track !== "object") return track;
@@ -928,6 +1020,7 @@ async function seekTo(seconds) {
 }
 
 async function resetPlayer() {
+  stopSpectrumBroadcast();
   try {
     activeAudio.pause();
   } catch {}
@@ -963,10 +1056,18 @@ async function resetPlayer() {
 function bindAudioEvents(audio) {
   audio.addEventListener("play", () => {
     if (audio !== activeAudio) return;
+    ensureAudioAnalyser(audio);
+    startSpectrumBroadcast();
     void emitState("audio:play");
+  });
+  audio.addEventListener("playing", () => {
+    if (audio !== activeAudio) return;
+    ensureAudioAnalyser(audio);
+    startSpectrumBroadcast();
   });
   audio.addEventListener("pause", () => {
     if (audio !== activeAudio) return;
+    stopSpectrumBroadcast();
     void emitState("audio:pause");
   });
   audio.addEventListener("loadedmetadata", () => {
@@ -992,6 +1093,7 @@ function bindAudioEvents(audio) {
   });
   audio.addEventListener("ended", async () => {
     if (audio !== activeAudio) return;
+    stopSpectrumBroadcast();
     const stableToken = playRequestToken;
     const finishedIndex = queueIndex;
     const finished = queue[finishedIndex];
@@ -1044,6 +1146,7 @@ function bindAudioEvents(audio) {
   });
   audio.addEventListener("error", async () => {
     if (audio !== activeAudio) return;
+    stopSpectrumBroadcast();
     if (!activePlaybackStartedAt) return;
     await continueAfterPlaybackFailure(queueIndex, audio.error || new Error("audio error"), "audio");
   });

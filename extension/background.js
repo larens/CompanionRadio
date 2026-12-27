@@ -1378,6 +1378,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse({ ok: true });
         return;
       }
+      if (msg.type === "player.spectrumBroadcast") {
+        const levels = Array.isArray(msg.levels)
+          ? msg.levels.slice(0, 24).map((value) => Math.max(0, Math.min(255, Number(value) || 0)))
+          : [];
+        broadcast({ type: "player.spectrum", levels });
+        sendResponse({ ok: true });
+        return;
+      }
       if (msg.type === "player.errorBroadcast") {
         const details = redactPlayerErrorPayload(msg);
         console.warn("[background] player error", details);

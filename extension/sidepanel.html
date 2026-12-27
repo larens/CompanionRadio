@@ -29,20 +29,11 @@
             </div>
           </div>
           <div class="topActions">
-            <button class="iconBtn iconBtnSoft" id="btnSoul" aria-label="灵魂" data-i18n-aria="灵魂">
+            <button class="iconBtn iconBtnSoft" id="btnSoul" aria-label="用户画像" data-i18n-aria="用户画像">
               <span class="iconSlot" aria-hidden="true">
                 <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z" />
                   <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-1.98-3A2.5 2.5 0 0 0 14.5 2Z" />
-                </svg>
-              </span>
-            </button>
-            <button class="iconBtn iconBtnSoft" id="btnHistory" aria-label="历史" data-i18n-aria="历史">
-              <span class="iconSlot" aria-hidden="true">
-                <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 12a9 9 0 1 0 3-6.7" />
-                  <path d="M3 4v4h4" />
-                  <path d="M12 7v6l4 2" />
                 </svg>
               </span>
             </button>
@@ -64,70 +55,13 @@
           </div>
         </div>
         <div class="wave-wrap" id="waveWrap"></div>
-        <div class="player">
-          <div class="playerMain">
-            <div class="playerControls">
-              <button class="iconBtn playerControlBtn" id="btnPrev" aria-label="上一首">
-                <span class="iconSlot" aria-hidden="true">
-                  <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M11 7l-6 5 6 5V7z" fill="currentColor" stroke="none" />
-                    <path d="M19 7l-6 5 6 5V7z" fill="currentColor" stroke="none" />
-                  </svg>
-                </span>
-              </button>
-              <button class="iconBtn playerControlBtn" id="btnPlay" aria-label="播放">
-                <span class="iconSlot" aria-hidden="true">
-                  <svg class="btnIcon" data-icon="play" viewBox="0 0 24 24" fill="currentColor" stroke="none">
-                    <path d="M9 7.5v9l7-4.5-7-4.5z" />
-                  </svg>
-                  <svg class="btnIcon" data-icon="pause" viewBox="0 0 24 24" fill="currentColor" stroke="none" hidden>
-                    <rect x="7" y="6" width="4" height="12" rx="1.2" />
-                    <rect x="13" y="6" width="4" height="12" rx="1.2" />
-                  </svg>
-                </span>
-              </button>
-              <button class="iconBtn playerControlBtn" id="btnNext" aria-label="下一首">
-                <span class="iconSlot" aria-hidden="true">
-                  <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M13 7l6 5-6 5V7z" fill="currentColor" stroke="none" />
-                    <path d="M5 7l6 5-6 5V7z" fill="currentColor" stroke="none" />
-                  </svg>
-                </span>
-              </button>
-              <input class="playerProgress" id="progress" type="range" min="0" max="1000" step="1" value="0" />
-            </div>
-            <div class="playerHeader">
-              <button class="iconBtn iconBtnSoft" id="btnQueue" aria-label="歌单" data-i18n-aria="歌单">
-                <span class="iconSlot" aria-hidden="true">
-                  <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M8 6h11" />
-                    <path d="M8 12h11" />
-                    <path d="M8 18h11" />
-                    <path d="M3 6h.01" />
-                    <path d="M3 12h.01" />
-                    <path d="M3 18h.01" />
-                  </svg>
-                </span>
-              </button>
-              <div class="playerTitle" id="trackTitle">未播放</div>
-              <div class="playerTime" id="trackTime">00:00 / 00:00</div>
-            </div>
-          </div>
-          <div class="interrupt" id="interruptHint" data-i18n="检测到其他页面播放音频，电台已暂停" hidden>检测到其他页面播放音频，电台已暂停</div>
-        </div>
-        <div class="queue" id="queue">
-          <div class="queueTitleRow">
-            <div class="queueTitle" data-i18n="当前歌单">当前歌单</div>
-            <div class="queueCount" id="queueCount">（0）</div>
-          </div>
-          <div id="queueList"></div>
-        </div>
       </div>
 
-      <div class="memoryPanel" id="soulPanel" hidden>
-        <div class="memoryCard" role="dialog" aria-modal="true" aria-label="灵魂">
+      <div class="memoryPanel profileSheetPanel" id="soulPanel" hidden>
+        <div class="memoryCard profileSheetCard" role="dialog" aria-modal="true" aria-label="用户画像" data-i18n-aria="用户画像">
+          <div class="sheetHandle" aria-hidden="true"></div>
           <div class="memoryHeader">
-            <div class="memoryTitle" data-i18n="灵魂">灵魂</div>
+            <div class="memoryTitle" id="soulTitle" data-i18n="用户画像">用户画像</div>
             <button class="iconBtn iconBtnSoft" id="btnSoulClose" aria-label="关闭" data-i18n-aria="关闭">
               <span class="iconSlot" aria-hidden="true">
                 <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -137,63 +71,21 @@
               </span>
             </button>
           </div>
+          <div class="profileIdentity" id="profileIdentity">
+            <div class="profileAvatar">
+              <img class="profileAvatarImg" id="profileAvatarImg" alt="" decoding="async" loading="lazy" hidden />
+              <span class="profileAvatarFallback" id="profileAvatarFallback" aria-hidden="true">U</span>
+            </div>
+            <div class="profileIdentityText">
+              <div class="profileNickname" id="profileNickname"></div>
+              <div class="profileCaption" data-i18n="你的音乐画像">你的音乐画像</div>
+            </div>
+          </div>
           <div class="memoryStatus" id="soulStatus"></div>
-          <pre class="memoryContent" id="soulContent"></pre>
-          <pre class="memoryContent" id="soulRawContent" hidden></pre>
+          <pre class="memoryContent profileContent" id="soulContent"></pre>
+          <pre class="memoryContent profileContent" id="soulRawContent" hidden></pre>
           <div class="soulFooter">
             <button class="settingsBtn" id="btnSoulRawToggle" type="button" data-i18n="查看原始记忆">查看原始记忆</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="memoryPanel" id="historyPanel" hidden>
-        <div class="memoryCard" role="dialog" aria-modal="true" aria-label="历史">
-          <div class="historyHeader">
-            <div class="historyLeft">
-              <button class="iconBtn iconBtnSoft" id="btnHistoryBack" aria-label="返回" data-i18n-aria="返回" hidden>
-                <span class="iconSlot" aria-hidden="true">
-                  <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M15 18l-6-6 6-6" />
-                  </svg>
-                </span>
-              </button>
-              <button class="iconBtn iconBtnSoft" id="btnHistoryImport" aria-label="导入" data-i18n-aria="导入" hidden>
-                <span class="iconSlot" aria-hidden="true">
-                  <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 3v10" />
-                    <path d="M8 9l4 4 4-4" />
-                    <path d="M4 21V8a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v13" />
-                    <path d="M4 21h16" />
-                  </svg>
-                </span>
-              </button>
-              <input id="historyImportFile" type="file" accept=".txt,.csv,text/plain,text/csv" hidden />
-            </div>
-            <div class="historyTitle" id="historyTitle" data-i18n="历史">历史</div>
-            <button class="iconBtn iconBtnSoft" id="btnHistoryClose" aria-label="关闭" data-i18n-aria="关闭">
-              <span class="iconSlot" aria-hidden="true">
-                <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M18 6L6 18" />
-                  <path d="M6 6l12 12" />
-                </svg>
-              </span>
-            </button>
-          </div>
-          <div class="memoryStatus" id="historyStatus"></div>
-          <div class="historyBody">
-            <div class="historyList" id="historyList"></div>
-            <div class="historyDetail" id="historyDetail" hidden>
-              <div class="historyDetailHeader">
-                <div class="queueCoverBox fallback" id="historyDetailCoverBox">
-                  <img class="queueCover" id="historyDetailCover" alt="" decoding="async" loading="lazy" />
-                </div>
-                <div class="historyDetailMeta">
-                  <div class="historyDetailName" id="historyDetailName"></div>
-                  <div class="historyDetailArtist" id="historyDetailArtist"></div>
-                </div>
-              </div>
-              <pre class="historyDetailRaw" id="historyDetailRaw"></pre>
-            </div>
           </div>
         </div>
       </div>
@@ -410,37 +302,158 @@
 
       <div class="chat" id="chat"></div>
 
-      <div class="dock">
-        <div class="composer">
-          <div class="composerBar">
-            <div class="composerInputRow">
-              <textarea id="input" rows="1" placeholder="与 电台 DJ 聊聊" data-i18n-placeholder="与 电台 DJ 聊聊"></textarea>
+      <div class="dock" id="dock" data-mode="chat">
+        <section class="musicSheet" id="musicSheet" hidden>
+          <div class="sheetHandle" aria-hidden="true"></div>
+          <div class="sheetTabs" role="tablist">
+            <button class="sheetTab active" id="tabQueue" type="button" role="tab" aria-selected="true">
+              <span data-i18n="当前歌单">当前歌单</span>
+              <span class="sheetTabCount" id="queueCount">0</span>
+            </button>
+            <button class="sheetTab" id="tabHistory" type="button" role="tab" aria-selected="false">
+              <span data-i18n="播放历史">播放历史</span>
+              <span class="sheetTabCount" id="historyCount">0</span>
+            </button>
+          </div>
+          <div class="sheetBody">
+            <div class="sheetPane queue" id="queue">
+              <div id="queueList"></div>
             </div>
-            <div class="composerActionRow">
-              <button class="toolBtn" id="btnClear" aria-label="清空并开启新会话" data-i18n-aria="清空并开启新会话">
-                <span class="iconSlot" aria-hidden="true">
+            <div class="sheetPane historyPane" id="historyPanel" hidden>
+              <div class="historyToolbar">
+                <div class="memoryStatus" id="historyStatus"></div>
+                <button class="settingsBtn historyImportBtn" id="btnHistoryImport" type="button" aria-label="导入" data-i18n-aria="导入">
+                  <span class="iconSlot" aria-hidden="true">
+                    <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3v10" />
+                      <path d="M8 9l4 4 4-4" />
+                      <path d="M4 21V8a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v13" />
+                      <path d="M4 21h16" />
+                    </svg>
+                  </span>
+                  <span data-i18n="导入">导入</span>
+                </button>
+                <input id="historyImportFile" type="file" accept=".txt,.csv,text/plain,text/csv" hidden />
+              </div>
+              <div class="historyList" id="historyList"></div>
+            </div>
+          </div>
+        </section>
+
+        <div class="dockRow musicDockRow" id="musicDockRow" hidden>
+          <div class="musicPill">
+            <div class="musicCardCover">
+              <span class="musicCoverDisc" id="musicCoverDisc">
+                <img class="dockCoverImg" id="musicCoverImg" alt="" decoding="async" loading="lazy" hidden />
+                <span class="dockCoverFallback" id="musicCoverFallback" aria-hidden="true">
                   <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M5 6.5h14a3.5 3.5 0 0 1 3.5 3.5v6A3.5 3.5 0 0 1 19 19.5H10l-4.5 3v-3H5A3.5 3.5 0 0 1 1.5 16v-6A3.5 3.5 0 0 1 5 6.5Z" />
-                    <path d="M12 10v6" />
-                    <path d="M9 13h6" />
+                    <path d="M9 18V5l10-2v13" />
+                    <circle cx="6" cy="18" r="3" />
+                    <circle cx="16" cy="16" r="3" />
+                  </svg>
+                </span>
+              </span>
+              <button class="iconBtn musicCoverPlayBtn" id="btnPlay" type="button" aria-label="播放" data-i18n-aria="播放">
+                <span class="iconSlot" aria-hidden="true">
+                  <svg class="btnIcon" data-icon="play" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+                    <path d="M9 7.5v9l7-4.5-7-4.5z" />
+                  </svg>
+                  <svg class="btnIcon" data-icon="pause" viewBox="0 0 24 24" fill="currentColor" stroke="none" hidden>
+                    <rect x="7" y="6" width="4" height="12" rx="1.2" />
+                    <rect x="13" y="6" width="4" height="12" rx="1.2" />
                   </svg>
                 </span>
               </button>
-              <button class="sendBtn" id="send" aria-label="发送" data-i18n-aria="发送" disabled>
+            </div>
+            <div class="musicMeta">
+              <div class="musicTitle" id="trackTitle">未播放</div>
+              <div class="musicArtist" id="trackArtist"></div>
+              <div class="musicProgressRow">
+                <input class="playerProgress" id="progress" type="range" min="0" max="1000" step="1" value="0" />
+                <span class="playerTime" id="trackTime">00:00 / 00:00</span>
+              </div>
+            </div>
+            <div class="musicControls">
+              <button class="iconBtn musicControlBtn" id="btnNext" type="button" aria-label="下一首" data-i18n-aria="下一首">
                 <span class="iconSlot" aria-hidden="true">
-                  <svg class="btnIcon" data-icon="send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M5 12h12" />
-                    <path d="M13 6l6 6-6 6" />
+                  <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6 7l7 5-7 5V7z" fill="currentColor" stroke="none" />
+                    <path d="M17.5 7v10" />
                   </svg>
-                  <svg class="btnIcon" data-icon="stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" hidden>
-                    <rect x="8" y="8" width="8" height="8" rx="1.5" />
+                </span>
+              </button>
+              <button class="iconBtn musicControlBtn" id="btnQueue" type="button" aria-label="歌单" data-i18n-aria="歌单">
+                <span class="iconSlot" aria-hidden="true">
+                  <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M8 6h11" />
+                    <path d="M8 12h11" />
+                    <path d="M8 18h11" />
+                    <path d="M3 6h.01" />
+                    <path d="M3 12h.01" />
+                    <path d="M3 18h.01" />
                   </svg>
                 </span>
               </button>
             </div>
           </div>
-          <div class="composerHint" id="composerHint" hidden></div>
+          <button class="modeSwitchBtn" id="btnModeChat" type="button" aria-label="切换到对话" data-i18n-aria="切换到对话">
+            <span class="iconSlot" aria-hidden="true">
+              <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 6.5h14a3.5 3.5 0 0 1 3.5 3.5v5A3.5 3.5 0 0 1 19 18.5h-7l-4.5 3v-3H5A3.5 3.5 0 0 1 1.5 15v-5A3.5 3.5 0 0 1 5 6.5Z" />
+                <path d="M7.5 11.5h.01" />
+                <path d="M12 11.5h.01" />
+                <path d="M16.5 11.5h.01" />
+              </svg>
+            </span>
+          </button>
         </div>
+
+        <div class="dockRow chatDockRow" id="chatDockRow">
+          <button class="dockCover chatCover" id="chatCoverBtn" type="button" aria-label="切换到音乐" data-i18n-aria="切换到音乐">
+            <span class="chatCoverDisc" id="chatCoverDisc">
+              <img class="dockCoverImg" id="chatCoverImg" alt="" decoding="async" loading="lazy" hidden />
+              <span class="dockCoverFallback" id="chatCoverFallback" aria-hidden="true">
+                <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 18V5l10-2v13" />
+                  <circle cx="6" cy="18" r="3" />
+                  <circle cx="16" cy="16" r="3" />
+                </svg>
+              </span>
+            </span>
+          </button>
+          <div class="composer">
+            <div class="composerBar">
+              <div class="composerInputRow">
+                <textarea id="input" rows="1" placeholder="与 电台 DJ 聊聊" data-i18n-placeholder="与 电台 DJ 聊聊"></textarea>
+              </div>
+              <div class="composerActionRow">
+                <button class="toolBtn" id="btnClear" type="button" aria-label="清空并开启新会话" data-i18n-aria="清空并开启新会话">
+                  <span class="iconSlot" aria-hidden="true">
+                    <svg class="btnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M5 6.5h14a3.5 3.5 0 0 1 3.5 3.5v6A3.5 3.5 0 0 1 19 19.5H10l-4.5 3v-3H5A3.5 3.5 0 0 1 1.5 16v-6A3.5 3.5 0 0 1 5 6.5Z" />
+                      <path d="M12 10v6" />
+                      <path d="M9 13h6" />
+                    </svg>
+                  </span>
+                </button>
+                <button class="sendBtn" id="send" type="button" aria-label="发送" data-i18n-aria="发送" disabled>
+                  <span class="iconSlot" aria-hidden="true">
+                    <svg class="btnIcon" data-icon="send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M5 12h12" />
+                      <path d="M13 6l6 6-6 6" />
+                    </svg>
+                    <svg class="btnIcon" data-icon="stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" hidden>
+                      <rect x="8" y="8" width="8" height="8" rx="1.5" />
+                    </svg>
+                  </span>
+                </button>
+              </div>
+            </div>
+            <div class="composerHint" id="composerHint" hidden></div>
+          </div>
+        </div>
+
+        <div class="interrupt" id="interruptHint" data-i18n="检测到其他页面播放音频，电台已暂停" hidden>检测到其他页面播放音频，电台已暂停</div>
       </div>
 
       <audio id="audio"></audio>

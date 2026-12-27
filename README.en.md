@@ -81,7 +81,9 @@ OpenCode free models share a public quota. If the quota is exhausted, retry late
 - Instant chat feedback with semantic confirmation before recommending playlists
 - Read-only recommendation card with push-to-play (configurable autoplay or manual confirmation)
 - Like/Dislike loop that affects future recommendations and filtering
-- History playlist with detail view and local track/cover cache; missing covers are resolved via iTunes album search with MusicDL as fallback
+- **Playback History**: view past tracks and details from the Playback History tab in the playlist sheet; local track/cover cache with iTunes album search and MusicDL fallback for missing covers
+- **Music / Chat dock modes**: switch between music mode and chat mode from the bottom dock. Music mode shows the current track, a rotating cover with hover play/pause controls, next track, and playlist entry; the playlist sheet keeps Current Playlist and Playback History tabs. Chat mode shows a matching circular cover on the left (click to return to music mode) and a single-line composer on the right with new-session and send actions
+- **Realtime audio waveform**: the top waveform follows the live spectrum of the current track and changes with each song; it falls back to a non-looping rhythmic animation when spectrum data is unavailable
 - **TTS synthesis**: supports MiMo TTS and Claude TTS model fallback; DJ segue audio is pre-generated and cached, served via a local HTTP server for fast playback
 - **Document-to-Podcast**: send a URL or document text and the AI auto-splits it into multi-chapter podcast segments with TTS playback; chapter titles display as `(1/3) Topic Name`, progress bar syncs in real time, and chapters play continuously
 - **Silent URL fetching**: web page content is fetched via direct HTTP request first (no visible tab); falls back to WebBridge browser rendering when content is insufficient
@@ -90,8 +92,8 @@ OpenCode free models share a public quota. If the quota is exhausted, retry late
 - **Persistent chat history**: recommendation text stays in the conversation until a new session is started
 - **Chat avatars**: DJ avatar on the left side of assistant messages, user avatar on the right side of user messages, creating a radio-host conversation feel
 - **Personal settings**: set "My name" and "My avatar"; DJ avatar and name are also customizable from the settings panel
-- **Overlay masking**: settings, Soul, and history panels use a dark overlay that fully covers chat content, preventing text bleed-through
-- Soul panel backed by a local music memory file, showing a natural-language taste summary with an option to view the raw `music.md`
+- **Overlay masking**: settings, user profile, and history panels use a dark overlay that fully covers chat content, preventing text bleed-through
+- **User profile**: backed by a local music memory file, showing avatar, nickname, and a natural-language taste summary; "View raw memory" opens the raw `music.md` detail view with a back action, without displaying the file loading path
 - Local AI tool auto-detection and invocation (Claude Code, etc.)
 - Background playback: music continues playing after Side Panel is closed
 
@@ -321,7 +323,7 @@ Full config:
 Typical contents:
 
 - `music.md`: user music memory profile
-- `list.md`: playlist history
+- `list.md`: playback history
 - `cache/`: cached tracks, covers, and TTS audio (`cache/tts/`)
 
 ## Platform Notes

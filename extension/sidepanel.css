@@ -154,6 +154,91 @@ body {
   padding-top: 2px;
 }
 
+#soulPanel.memoryPanel {
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 12px 12px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+#soulPanel .memoryCard {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  max-height: min(72vh, 620px);
+  padding: 0 14px 14px;
+  gap: 10px;
+  border: 1px solid var(--borderSoft);
+  border-radius: 22px;
+  box-shadow: 0 -12px 30px var(--panelShadow);
+}
+
+.profileIdentity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 0 4px;
+  min-width: 0;
+}
+
+.profileAvatar {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1px solid var(--borderSoft);
+  background: var(--surface);
+}
+
+.profileAvatarImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 999px;
+}
+
+.profileAvatarFallback {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.profileIdentityText {
+  min-width: 0;
+  flex: 1;
+}
+
+.profileNickname {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profileCaption {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+#soulPanel .profileContent {
+  flex: 1 1 auto;
+  min-height: 90px;
+  max-height: 42vh;
+  padding: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .settingsBody {
   flex: 1;
   min-height: 0;
@@ -916,67 +1001,156 @@ button:hover {
   background: var(--surfaceHover);
 }
 
-.queue {
-  max-height: 0;
-  overflow: hidden;
-  transition: max-height 240ms ease;
-}
-
-.queue.open {
-  max-height: 40vh;
-  overflow: auto;
-  padding: 10px 0;
-}
-
 .dock {
+  flex: 0 0 auto;
   margin: 0;
-  padding: 12px 12px;
-  border-radius: 20px;
-  border: 1px solid var(--borderSoft);
-  background: var(--panel);
-  box-shadow:
-    0 10px 30px var(--panelShadow),
-    0 2px 10px rgba(20, 20, 26, 0.04);
+  padding: 8px 12px 12px;
+  border: none;
+  background: transparent;
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 8px;
 }
 
-@media (prefers-color-scheme: light) {
-  .dock {
-    background: #fff;
-    border-color: color-mix(in srgb, CanvasText 8%, Canvas 92%);
-    box-shadow:
-      0 12px 32px rgba(20, 20, 26, 0.06),
-      0 2px 10px rgba(20, 20, 26, 0.03);
-  }
+.dockRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
-@media (prefers-color-scheme: dark) {
-  .dock {
-    box-shadow:
-      0 10px 30px var(--panelShadow),
-      0 2px 10px rgba(0, 0, 0, 0.22);
-  }
+.musicSheet {
+  display: flex;
+  flex-direction: column;
+  max-height: min(58vh, 520px);
+  overflow: hidden;
+  border: 1px solid var(--borderSoft);
+  border-radius: 22px 22px 18px 18px;
+  background: var(--panel);
+  box-shadow: 0 -12px 30px var(--panelShadow);
 }
 
-.queueTitle {
+.sheetHandle {
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 2px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--border);
+  opacity: 0.65;
+}
+
+.sheetTabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 12px 0;
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--borderSoft);
+}
+
+.sheetTab {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 4px 9px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sheetTab:hover {
+  background: transparent;
+  color: var(--text);
+}
+
+.sheetTab.active {
+  color: var(--text);
+}
+
+.sheetTab.active::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
+}
+
+.sheetTabCount {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sheetBody {
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 12px 12px;
+}
+
+.sheetPane {
+  min-height: 0;
+}
+
+.sheetEmpty {
+  padding: 18px 4px;
+  text-align: center;
   font-size: 12px;
-  opacity: 0.7;
+  color: var(--muted);
 }
 
-.queueTitleRow {
+.historyPane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.historyToolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 8px;
+  gap: 8px;
+  min-height: 28px;
 }
 
-.queueCount {
-  font-size: 12px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+.historyToolbar .memoryStatus {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.historyImportBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 6px 8px;
+  font-size: 11px;
+  --icon-size: 14px;
+}
+
+.historyList {
+  flex: 1;
+  overflow: auto;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
 }
 
 .queueItem {
@@ -1100,38 +1274,8 @@ button:hover {
   height: 3px;
   background: linear-gradient(to top, #34d399, #6ee7b7);
   border-radius: 2px;
-  transition: height 0.25s ease;
+  transition: height 0.08s linear;
   will-change: height;
-}
-
-.player {
-  padding: 0 0 10px 0;
-  border: none;
-  background: transparent;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.playerMain {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.playerHeader {
-  margin: 8px 0 8px 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.playerControls {
-  margin: 10px 0 4px 0;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 8px;
 }
 
 .iconBtn {
@@ -1177,44 +1321,227 @@ button:hover {
   color: inherit;
 }
 
-#btnQueue {
-  --btn-size: 20px;
-  --icon-size: 10px;
-  border-radius: 6px;
+.dockCover {
+  position: relative;
+  appearance: none;
+  box-sizing: border-box;
+  width: 52px;
+  height: 52px;
+  padding: 7px;
+  flex: 0 0 52px;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+  border-radius: 999px;
+  border: 1px solid var(--borderSoft);
+  background: var(--panel);
+  color: var(--muted);
+  box-shadow: 0 6px 18px var(--panelShadow);
 }
 
-#btnPrev,
-#btnNext,
-#btnPlay {
-  --btn-size: 16px;
+.dockCover:hover {
+  background: var(--surfaceHover);
 }
 
-#btnPrev,
-#btnNext {
-  --icon-size: 11px;
+.chatCoverDisc {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--surface), var(--panel));
+  color: var(--muted);
 }
 
-#btnPlay {
-  --icon-size: 13px;
+.chatCover:hover .chatCoverDisc {
+  background: var(--surfaceHover);
 }
 
-.playerTitle {
+.chatDockRow {
+  gap: 12px;
+}
+
+.dockCoverImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 999px;
+}
+
+.dockCoverFallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.dockCoverFallback .btnIcon {
+  --icon-size: 20px;
+}
+
+.musicCardCover {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--surface), var(--panel));
+  color: var(--muted);
+}
+
+.musicCoverDisc {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.musicCardCover .dockCoverFallback .btnIcon {
+  --icon-size: 18px;
+}
+
+.chatCoverDisc .dockCoverFallback .btnIcon {
+  --icon-size: 18px;
+}
+
+.musicCoverDisc.playing,
+.chatCoverDisc.playing {
+  animation: dockCoverSpin 12s linear infinite;
+}
+
+@keyframes dockCoverSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .musicCoverDisc.playing,
+  .chatCoverDisc.playing {
+    animation: none;
+  }
+}
+
+.musicCoverPlayBtn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.42);
+  color: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease, background 0.16s ease;
+  --icon-size: 16px;
+}
+
+.musicCoverPlayBtn:hover {
+  background: rgba(0, 0, 0, 0.56);
+}
+
+.musicCardCover:hover .musicCoverPlayBtn,
+.musicCoverPlayBtn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .musicCoverPlayBtn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.musicPill {
   flex: 1;
   min-width: 0;
+  box-sizing: border-box;
+  height: 52px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--borderSoft);
+  background: var(--panel);
+  box-shadow: 0 6px 18px var(--panelShadow);
+}
+
+.musicMeta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+}
+
+.musicTitle {
   font-size: 13px;
-  font-weight: 600;
-  text-align: left;
+  font-weight: 700;
+  line-height: 16px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.musicArtist {
+  min-height: 13px;
+  font-size: 11px;
+  line-height: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.musicControls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.musicControlBtn {
+  --btn-size: 30px;
+  --icon-size: 14px;
+  color: var(--muted);
+}
+
+.musicControlBtn:hover {
+  color: var(--text);
+}
+
+.musicProgressRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .playerTime {
-  width: 96px;
+  flex: 0 0 auto;
+  width: auto;
   text-align: right;
-  font-size: 12px;
+  font-size: 9px;
+  line-height: 1;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .playerProgress {
@@ -1235,11 +1562,32 @@ button:hover {
 
 .playerProgress::-webkit-slider-thumb {
   appearance: none;
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 999px;
   background: var(--text);
   border: 1px solid rgba(0, 0, 0, 0.18);
+}
+
+.modeSwitchBtn {
+  appearance: none;
+  box-sizing: border-box;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  flex: 0 0 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--borderSoft);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
+  --icon-size: 20px;
+}
+
+.modeSwitchBtn:hover {
+  background: var(--surfaceHover);
 }
 
 .interrupt {
@@ -1248,11 +1596,37 @@ button:hover {
   margin-top: 8px;
 }
 
+.dock > .interrupt {
+  margin-top: 0;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(255, 159, 10, 0.12);
+  text-align: center;
+}
+
+.composer {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 52px;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  padding: 6px 8px 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--borderSoft);
+  background: var(--panel);
+  box-shadow: 0 6px 18px var(--panelShadow);
+}
+
 .composerBar {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
   padding: 0;
   border-radius: 0;
   border: none;
@@ -1274,15 +1648,18 @@ button:hover {
 
 .composerInputRow {
   display: flex;
-  align-items: flex-start;
-  padding: 4px 2px;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
 }
 
 .composerActionRow {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
+  flex: 0 0 auto;
 }
 
 #input {
@@ -1303,7 +1680,7 @@ button:hover {
   resize: none;
   min-height: 20px;
   height: 20px;
-  max-height: 120px;
+  max-height: 20px;
   overflow-y: hidden;
 }
 
@@ -1313,10 +1690,10 @@ button:hover {
 }
 
 .toolBtn {
-  --icon-size: 18px;
+  --icon-size: 16px;
   appearance: none;
-  width: 38px;
-  height: 38px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border-radius: 999px;
   border: 1px solid var(--borderSoft);
@@ -1348,10 +1725,10 @@ button:hover {
 }
 
 .sendBtn {
-  --icon-size: 18px;
+  --icon-size: 16px;
   appearance: none;
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border-radius: 999px;
   border: 1px solid var(--borderSoft);
@@ -1373,9 +1750,21 @@ button:hover {
 }
 
 .composerHint {
-  margin-top: 8px;
-  font-size: 12px;
+  position: absolute;
+  right: 8px;
+  bottom: calc(100% + 6px);
+  max-width: 260px;
+  margin: 0;
+  padding: 4px 8px;
+  overflow: hidden;
+  border: 1px solid var(--borderSoft);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 11px;
   color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 12px var(--panelShadow);
 }
 
 .podcastBody {

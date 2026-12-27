@@ -41,13 +41,33 @@ const elBtnQueue = document.getElementById("btnQueue");
 const elQueue = document.getElementById("queue");
 const elQueueList = document.getElementById("queueList");
 const elQueueCount = document.getElementById("queueCount");
+const elDock = document.getElementById("dock");
+const elMusicSheet = document.getElementById("musicSheet");
+const elMusicDockRow = document.getElementById("musicDockRow");
+const elChatDockRow = document.getElementById("chatDockRow");
+const elBtnModeChat = document.getElementById("btnModeChat");
+const elChatCoverBtn = document.getElementById("chatCoverBtn");
+const elMusicCoverImg = document.getElementById("musicCoverImg");
+const elMusicCoverFallback = document.getElementById("musicCoverFallback");
+const elMusicCoverDisc = document.getElementById("musicCoverDisc");
+const elChatCoverImg = document.getElementById("chatCoverImg");
+const elChatCoverFallback = document.getElementById("chatCoverFallback");
+const elChatCoverDisc = document.getElementById("chatCoverDisc");
+const elTabQueue = document.getElementById("tabQueue");
+const elTabHistory = document.getElementById("tabHistory");
+const elHistoryCount = document.getElementById("historyCount");
 const elBtnSoul = document.getElementById("btnSoul");
 const elSoulPanel = document.getElementById("soulPanel");
 const elSoulClose = document.getElementById("btnSoulClose");
 const elSoulStatus = document.getElementById("soulStatus");
+const elSoulTitle = document.getElementById("soulTitle");
 const elSoulContent = document.getElementById("soulContent");
 const elSoulRawContent = document.getElementById("soulRawContent");
 const elBtnSoulRawToggle = document.getElementById("btnSoulRawToggle");
+const elProfileIdentity = document.getElementById("profileIdentity");
+const elProfileAvatarImg = document.getElementById("profileAvatarImg");
+const elProfileAvatarFallback = document.getElementById("profileAvatarFallback");
+const elProfileNickname = document.getElementById("profileNickname");
 
 const elBtnHistory = document.getElementById("btnHistory");
 const elHistoryPanel = document.getElementById("historyPanel");
@@ -128,6 +148,7 @@ const elCloudAiStatus = document.getElementById("cloudAiStatus");
 const elCloudAiHint = document.getElementById("cloudAiHint");
 
 const elTrackTitle = document.getElementById("trackTitle");
+const elTrackArtist = document.getElementById("trackArtist");
 const elTrackTime = document.getElementById("trackTime");
 const elProgress = document.getElementById("progress");
 const elBtnPlay = document.getElementById("btnPlay");
@@ -151,6 +172,13 @@ let playerDuration = 0;
 let lastProgressAt = 0;
 let progressTick = null;
 let currentTrack = null;
+let waveSpectrum = [];
+let waveSpectrumAt = 0;
+let waveTrackKey = "";
+let waveTrackSeed = 1;
+let dockMode = "chat";
+let musicSheetOpen = false;
+let musicSheetTab = "queue";
 
 let localAiToolMode = "auto";
 let localAiToolId = "";
@@ -238,6 +266,116 @@ function bindCoverImageState(cover, coverBox) {
 
 bindCoverImageState(elHistoryDetailCover, elHistoryDetailCoverBox);
 
+function refreshProfileIdentityUI() {
+  const nickname = String(userNickname || "").trim();
+  const displayName = nickname || __t("未设置称呼");
+  if (elProfileNickname) elProfileNickname.textContent = displayName;
+  if (elProfileAvatarFallback) {
+    elProfileAvatarFallback.textContent = nickname ? Array.from(nickname)[0].toUpperCase() : "U";
+  }
+  if (elProfileAvatarImg && elProfileAvatarFallback) {
+    elProfileAvatarImg.src = userAvatarDataUrl || DEFAULT_USER_AVATAR_URL;
+    elProfileAvatarImg.hidden = false;
+    elProfileAvatarFallback.hidden = true;
+  }
+}
+
+if (elProfileAvatarImg && elProfileAvatarFallback) {
+  elProfileAvatarImg.addEventListener("load", () => {
+    elProfileAvatarImg.hidden = false;
+    elProfileAvatarFallback.hidden = true;
+  });
+  elProfileAvatarImg.addEventListener("error", () => {
+    elProfileAvatarImg.hidden = true;
+    elProfileAvatarFallback.hidden = false;
+  });
+}
+
+function setDockCoverImage(img, fallback, coverUrl) {
+  const url = coverUrl ? String(coverUrl).trim() : "";
+  if (!img || !fallback) return;
+  if (url) {
+    img.src = url;
+    img.hidden = false;
+    fallback.hidden = true;
+    return;
+  }
+  img.hidden = true;
+  img.removeAttribute("src");
+  fallback.hidden = false;
+}
+
+function bindDockCoverImage(img, fallback) {
+  if (!img || !fallback) return;
+  img.addEventListener("load", () => {
+    img.hidden = false;
+    fallback.hidden = true;
+  });
+  img.addEventListener("error", () => {
+    img.hidden = true;
+    img.removeAttribute("src");
+    fallback.hidden = false;
+  });
+}
+
+function updateDockCover(track, playing) {
+  const coverUrl = track?.cover ? String(track.cover).trim() : "";
+  setDockCoverImage(elMusicCoverImg, elMusicCoverFallback, coverUrl);
+  setDockCoverImage(elChatCoverImg, elChatCoverFallback, coverUrl);
+  if (elMusicCoverDisc) elMusicCoverDisc.classList.toggle("playing", Boolean(playing && track));
+  if (elChatCoverDisc) elChatCoverDisc.classList.toggle("playing", Boolean(playing && track));
+}
+
+function waveSeedFromKey(key) {
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) || 1;
+}
+
+bindDockCoverImage(elMusicCoverImg, elMusicCoverFallback);
+bindDockCoverImage(elChatCoverImg, elChatCoverFallback);
+
+function setDockMode(mode) {
+  dockMode = mode === "music" ? "music" : "chat";
+  if (elDock) elDock.dataset.mode = dockMode;
+  if (elMusicDockRow) elMusicDockRow.hidden = dockMode !== "music";
+  if (elChatDockRow) elChatDockRow.hidden = dockMode !== "chat";
+}
+
+function setMusicSheetTab(tab) {
+  const next = tab === "history" ? "history" : "queue";
+  musicSheetTab = next;
+  if (elQueue) elQueue.hidden = next !== "queue";
+  if (elHistoryPanel) elHistoryPanel.hidden = next !== "history";
+  const tabs = [
+    [elTabQueue, "queue"],
+    [elTabHistory, "history"],
+  ];
+  tabs.forEach(([button, value]) => {
+    if (!button) return;
+    const active = value === next;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  if (next === "queue") renderQueue();
+  if (next === "history") void refreshHistoryFromFile();
+}
+
+function openMusicSheet(tab) {
+  setDockMode("music");
+  if (elMusicSheet) elMusicSheet.hidden = false;
+  musicSheetOpen = true;
+  setMusicSheetTab(tab || "queue");
+}
+
+function closeMusicSheet() {
+  if (elMusicSheet) elMusicSheet.hidden = true;
+  musicSheetOpen = false;
+}
+
 async function sendPlayerCommand(type, payload = {}) {
   try {
     const response = await chrome.runtime.sendMessage({ type, ...payload });
@@ -266,7 +404,23 @@ function applyPlayerState(state) {
   preloadStatus = state.preloadStatus ? String(state.preloadStatus) : "idle";
 
   const titleTrack = currentTrack || (queueIndex >= 0 && queueIndex < queue.length ? queue[queueIndex] : null);
-  elTrackTitle.textContent = titleTrack ? buildTitle(titleTrack) : __t("未播放");
+  const titleText = titleTrack?.name
+    ? String(titleTrack.name)
+    : titleTrack?.artist
+      ? String(titleTrack.artist)
+      : __t("未播放");
+  const nextWaveKey = `${titleTrack?.name || ""}|${titleTrack?.artist || ""}`;
+  if (nextWaveKey !== waveTrackKey) {
+    waveTrackKey = nextWaveKey;
+    waveTrackSeed = waveSeedFromKey(nextWaveKey);
+    waveSpectrum = [];
+    waveSpectrumAt = 0;
+  }
+  elTrackTitle.textContent = titleText;
+  if (elTrackArtist) {
+    elTrackArtist.textContent = titleTrack?.name && titleTrack?.artist ? String(titleTrack.artist) : "";
+  }
+  updateDockCover(titleTrack, playerPlaying);
   updateTimeUI(playerCurrentTime, playerDuration);
   if (!seeking) updateProgressUI(playerCurrentTime, playerDuration);
   if (playerPlaying && playerDuration > 0) {
@@ -871,8 +1025,15 @@ function buildPlayListMessage(tracks) {
 }
 
 function renderQueue() {
-  if (elQueueCount) elQueueCount.textContent = `(${queue.length})`;
+  if (elQueueCount) elQueueCount.textContent = String(queue.length);
   elQueueList.innerHTML = "";
+  if (!queue.length) {
+    const empty = document.createElement("div");
+    empty.className = "sheetEmpty";
+    empty.textContent = __t("暂无播放歌曲");
+    elQueueList.appendChild(empty);
+    return;
+  }
   queue.forEach((t, i) => {
     const row = document.createElement("div");
     row.className = "queueItem";
@@ -1114,7 +1275,6 @@ function refreshOverlayTransientUiState() {
   if (!elApp) return;
   const overlayActive =
     (elSoulPanel && !elSoulPanel.hidden) ||
-    (elHistoryPanel && !elHistoryPanel.hidden) ||
     (elSettingsPanel && !elSettingsPanel.hidden) ||
     (elOnboardingPanel && !elOnboardingPanel.hidden);
   elApp.classList.toggle("overlay-active", Boolean(overlayActive));
@@ -1122,6 +1282,7 @@ function refreshOverlayTransientUiState() {
 
 function openSoulPanel() {
   if (!elSoulPanel) return;
+  refreshProfileIdentityUI();
   elSoulPanel.hidden = false;
   refreshOverlayTransientUiState();
   soulRawVisible = false;
@@ -1130,13 +1291,17 @@ function openSoulPanel() {
 }
 
 function renderSoulContentView() {
+  if (elSoulTitle) {
+    elSoulTitle.textContent = soulRawVisible ? __t("原始记忆") : __t("用户画像");
+  }
+  if (elProfileIdentity) elProfileIdentity.hidden = soulRawVisible;
   if (elSoulContent) elSoulContent.hidden = soulRawVisible;
   if (elSoulRawContent) {
     elSoulRawContent.hidden = !soulRawVisible;
     if (soulRawVisible) elSoulRawContent.textContent = soulRawText || __t("(空)");
   }
   if (elBtnSoulRawToggle) {
-    elBtnSoulRawToggle.textContent = soulRawVisible ? __t("返回音乐喜好") : __t("查看原始记忆");
+    elBtnSoulRawToggle.textContent = soulRawVisible ? __t("返回用户画像") : __t("查看原始记忆");
   }
 }
 
@@ -1446,7 +1611,7 @@ async function refreshCloudAiStatus() {
 }
 
 async function refreshSoulFromFile() {
-  setSoulStatus(__t("正在读取 music.md …"));
+  setSoulStatus(__t("正在读取…"));
   try {
     const [resp, profileResp] = await Promise.all([
       chrome.runtime.sendMessage({ type: "readMemoryFile" }),
@@ -1472,7 +1637,7 @@ async function refreshSoulFromFile() {
     soulRawText = content || profileBlock;
     if (elSoulContent) elSoulContent.textContent = summary || __t("(空)");
     renderSoulContentView();
-    setSoulStatus(__t("已加载：{0}", {0: resp.path || "music.md"}));
+    setSoulStatus("");
   } catch (e) {
     const message = e?.message ? String(e.message) : String(e);
     setSoulStatus(__t("读取失败：{0}", {0: message}));
@@ -1702,11 +1867,13 @@ async function hydrateHistoryCoverFromCache(track, cover, coverBox, renderToken)
 function renderHistoryList() {
   if (!elHistoryList) return;
   elHistoryList.innerHTML = "";
+  const allTracks = Array.isArray(historySections)
+    ? historySections.flatMap((section) => (Array.isArray(section?.tracks) ? section.tracks : []))
+    : [];
+  if (elHistoryCount) elHistoryCount.textContent = String(allTracks.length);
   if (!Array.isArray(historySections) || historySections.length === 0) {
     const empty = document.createElement("div");
-    empty.style.padding = "10px 2px";
-    empty.style.fontSize = "12px";
-    empty.style.color = "var(--muted)";
+    empty.className = "sheetEmpty";
     empty.textContent = __t("最近 7 天暂无历史记录");
     elHistoryList.appendChild(empty);
     return;
@@ -1716,21 +1883,23 @@ function renderHistoryList() {
   let globalIndex = 0;
   historySections.forEach((section) => {
     const stamp = section?.stamp ? String(section.stamp) : "";
-    const divider = document.createElement("div");
-    divider.className = "historyDivider";
-    const row = document.createElement("div");
-    row.className = "historyDividerRow";
-    const icon = document.createElement("span");
-    icon.className = "historyDividerIcon";
-    icon.setAttribute("aria-hidden", "true");
-    icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v3"/><path d="M16 2v3"/><path d="M3.5 9h17"/><path d="M5 6h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg>`;
-    const text = document.createElement("span");
-    text.className = "historyDividerText";
-    text.textContent = stamp || (__lang === "en" ? "Untitled" : "未命名");
-    row.appendChild(icon);
-    row.appendChild(text);
-    divider.appendChild(row);
-    elHistoryList.appendChild(divider);
+    if (stamp) {
+      const divider = document.createElement("div");
+      divider.className = "historyDivider";
+      const row = document.createElement("div");
+      row.className = "historyDividerRow";
+      const icon = document.createElement("span");
+      icon.className = "historyDividerIcon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v3"/><path d="M16 2v3"/><path d="M3.5 9h17"/><path d="M5 6h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg>`;
+      const text = document.createElement("span");
+      text.className = "historyDividerText";
+      text.textContent = stamp || (__lang === "en" ? "Untitled" : "未命名");
+      row.appendChild(icon);
+      row.appendChild(text);
+      divider.appendChild(row);
+      elHistoryList.appendChild(divider);
+    }
 
     const tracks = Array.isArray(section?.tracks) ? section.tracks : [];
     tracks.forEach((t) => {
@@ -1905,17 +2074,11 @@ async function openHistoryDetail(track, stamp) {
 }
 
 function openHistoryPanel() {
-  if (!elHistoryPanel) return;
-  elHistoryPanel.hidden = false;
-  refreshOverlayTransientUiState();
-  setHistoryView("list");
-  setHistoryStatus(__t("正在读取…"));
+  openMusicSheet("history");
 }
 
 function closeHistoryPanel() {
-  if (!elHistoryPanel) return;
-  elHistoryPanel.hidden = true;
-  refreshOverlayTransientUiState();
+  closeMusicSheet();
 }
 
 async function refreshHistoryFromFile() {
@@ -2061,7 +2224,7 @@ function updateSendState() {
   elSend.setAttribute("aria-label", __t("发送"));
 }
 
-const COMPOSER_INPUT_MAX_HEIGHT = 120;
+const COMPOSER_INPUT_MAX_HEIGHT = 20;
 function autosizeComposerInput() {
   if (!elInput) return;
   const value = String(elInput.value ?? "");
@@ -2296,6 +2459,11 @@ port.onMessage.addListener(async (msg) => {
     applyPlayerState(msg.state);
     return;
   }
+  if (msg.type === "player.spectrum") {
+    waveSpectrum = Array.isArray(msg.levels) ? msg.levels : [];
+    waveSpectrumAt = performance.now();
+    return;
+  }
   if (msg.type === "historyCoversResolved") {
     applyHistoryCoverUpdates(msg.covers);
     return;
@@ -2443,26 +2611,38 @@ elAvatarFile.addEventListener("change", async () => {
 
 
 
-elBtnQueue.addEventListener("click", () => {
-  elQueue.classList.toggle("open");
-});
+if (elBtnQueue) {
+  elBtnQueue.addEventListener("click", () => {
+    if (musicSheetOpen) closeMusicSheet();
+    else openMusicSheet("queue");
+  });
+}
 
-window.addEventListener("click", (e) => {
-  if (!elQueue || !elQueue.classList.contains("open")) return;
-  const t = e?.target;
-  if (!t) return;
-  if (elQueue.contains(t)) return;
-  if (elBtnQueue && elBtnQueue.contains(t)) return;
-  elQueue.classList.remove("open");
-});
+if (elBtnModeChat) {
+  elBtnModeChat.addEventListener("click", () => {
+    closeMusicSheet();
+    setDockMode("chat");
+    elInput?.focus();
+  });
+}
+
+if (elChatCoverBtn) {
+  elChatCoverBtn.addEventListener("click", () => {
+    closeMusicSheet();
+    setDockMode("music");
+  });
+}
+
+if (elTabQueue) elTabQueue.addEventListener("click", () => setMusicSheetTab("queue"));
+if (elTabHistory) elTabHistory.addEventListener("click", () => setMusicSheetTab("history"));
 
 elBtnPlay.addEventListener("click", async () => {
   if (playerPlaying) await sendPlayerCommand("player.pause");
   else await sendPlayerCommand("player.play");
 });
 
-elBtnNext.addEventListener("click", playNext);
-elBtnPrev.addEventListener("click", playPrev);
+if (elBtnNext) elBtnNext.addEventListener("click", playNext);
+if (elBtnPrev) elBtnPrev.addEventListener("click", playPrev);
 
 elProgress.addEventListener("input", () => {
   const duration = playerDuration;
@@ -2512,28 +2692,8 @@ if (elSoulPanel) {
   });
 }
 
-if (elBtnHistory && elHistoryPanel) {
-  elBtnHistory.addEventListener("click", async () => {
-    const nextOpen = elHistoryPanel.hidden;
-    if (nextOpen) {
-      closeSoulPanel();
-      closeSettingsPanel();
-      openHistoryPanel();
-      await refreshHistoryFromFile();
-    } else {
-      closeHistoryPanel();
-    }
-  });
-}
-
 if (elHistoryClose) {
   elHistoryClose.addEventListener("click", () => closeHistoryPanel());
-}
-
-if (elHistoryPanel) {
-  elHistoryPanel.addEventListener("click", (e) => {
-    if (e.target === elHistoryPanel) closeHistoryPanel();
-  });
 }
 
 if (elHistoryBack) {
@@ -2842,6 +3002,7 @@ if (elSettingsUserNicknameSave && elSettingsUserNicknameInput) {
     userNickname = Array.from(raw).slice(0, 8).join("");
     await patchPreferences({ userNickname });
     elSettingsUserNicknameInput.value = userNickname;
+    refreshProfileIdentityUI();
     setSettingsStatus("已保存");
   });
   elSettingsUserNicknameInput.addEventListener("keydown", async (e) => {
@@ -2862,6 +3023,7 @@ if (elSettingsUserAvatarUpload && elSettingsUserAvatarFile) {
       const dataUrl = await cropAvatar(file);
       userAvatarDataUrl = dataUrl;
       await patchPreferences({ userAvatarDataUrl: dataUrl });
+      refreshProfileIdentityUI();
       if (elSettingsUserAvatarImg) {
         elSettingsUserAvatarImg.src = dataUrl;
         elSettingsUserAvatarImg.style.display = "block";
@@ -2925,9 +3087,9 @@ window.addEventListener("keydown", (e) => {
   if (elOnboardingPanel && !elOnboardingPanel.hidden) {
     e.preventDefault();
     closeOnboardingPanel({ dismiss: true });
-  } else if (elHistoryPanel && !elHistoryPanel.hidden) {
+  } else if (musicSheetOpen) {
     e.preventDefault();
-    closeHistoryPanel();
+    closeMusicSheet();
   } else if (elSoulPanel && !elSoulPanel.hidden) {
     e.preventDefault();
     closeSoulPanel();
@@ -2950,6 +3112,7 @@ safePost({ type: "ready", lang: __lang });
   setAvatarUI(prefs.avatarDataUrl || DEFAULT_DJ_AVATAR_URL);
   userNickname = prefs.userNickname || "";
   userAvatarDataUrl = prefs.userAvatarDataUrl || DEFAULT_USER_AVATAR_URL;
+  refreshProfileIdentityUI();
   if (elSettingsUserNicknameInput) elSettingsUserNicknameInput.value = userNickname;
   if (elSettingsUserAvatarImg && userAvatarDataUrl) {
     elSettingsUserAvatarImg.src = userAvatarDataUrl;
@@ -3009,26 +3172,72 @@ safePost({ type: "ready", lang: __lang });
       bars.push(el);
     }
 
-    const PI2 = Math.PI * 2;
-    const BASE = 0.35;
-    const RANGE = 0.65;
-    let t = 0;
-    function animate() {
-      t += 0.04;
-      const breathe = 0.85 + 0.15 * Math.sin(t * 0.6);
+    const smoothed = new Float32Array(BAR_COUNT);
+    let lastFrameAt = performance.now();
+
+    function readSpectrum(position) {
+      const count = waveSpectrum.length;
+      if (!count) return 0;
+      const scaled = Math.max(0, Math.min(1, position)) * (count - 1);
+      const low = Math.floor(scaled);
+      const high = Math.min(count - 1, low + 1);
+      const fraction = scaled - low;
+      const a = Number(waveSpectrum[low]) || 0;
+      const b = Number(waveSpectrum[high]) || 0;
+      const level = Math.max(0, Math.min(1, (a + (b - a) * fraction) / 255));
+      return Math.pow(Math.max(0, (level - 0.12) / 0.88), 1.35);
+    }
+
+    function hash01(a, b, c) {
+      const value = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
+      return value - Math.floor(value);
+    }
+
+    function smoothNoise(index, time, speed) {
+      const seed = (waveTrackSeed % 9973) * 0.001;
+      const t = time * speed + index * 0.73;
+      const step = Math.floor(t);
+      const fraction = t - step;
+      const fade = fraction * fraction * (3 - 2 * fraction);
+      const a = hash01(seed, index, step);
+      const b = hash01(seed, index, step + 1);
+      return a + (b - a) * fade;
+    }
+
+    let smoothedOverall = 0;
+
+    function animate(now) {
+      const elapsed = Math.min(0.05, Math.max(0, (now - lastFrameAt) / 1000));
+      lastFrameAt = now;
+      const hasSpectrum = waveSpectrum.length > 0 && now - waveSpectrumAt < 700;
+      const time = now / 1000;
+      let overall = 0;
+      if (hasSpectrum) {
+        for (const value of waveSpectrum) overall += Number(value) || 0;
+        overall = Math.min(1, overall / (waveSpectrum.length * 255));
+      }
+      smoothedOverall += (overall - smoothedOverall) * (1 - Math.exp(-elapsed * 5));
       for (let i = 0; i < BAR_COUNT; i++) {
-        const nx = i / (BAR_COUNT - 1);
-        const envelope = Math.sin(nx * Math.PI);
-        const v = Math.sin(nx * 2.7 * PI2 - t * 2.2)
-                + Math.sin(nx * 4.3 * PI2 + t * 1.5) * 0.35
-                + Math.sin(nx * 1.6 * PI2 - t * 3.0) * 0.5
-                + Math.sin(nx * 6.1 * PI2 + t * 0.9) * 0.12;
-        const norm = (v + 0.97) / 1.94;
-        const h = MIN_HEIGHT + (MAX_HEIGHT - MIN_HEIGHT) * (BASE + RANGE * norm * envelope) * breathe;
+        let target = 0;
+        const position = i / (BAR_COUNT - 1);
+        if (hasSpectrum) {
+          const shimmer = 0.7 + 0.3 * smoothNoise(i, time, 2.3);
+          const swell = 0.62 + 0.38 * smoothedOverall;
+          const baseline = smoothedOverall * 0.08 * smoothNoise(i + 31, time, 1.7);
+          target = Math.min(1, readSpectrum(position) * swell * shimmer + baseline);
+        } else if (playerPlaying) {
+          const a = smoothNoise(i, time, 2.1);
+          const b = smoothNoise(i + 23, time, 1.3);
+          const c = smoothNoise(i + 47, time, 0.7);
+          target = Math.min(1, (0.06 + 0.72 * a) * (0.35 + 0.65 * b) * (0.55 + 0.45 * c));
+        }
+        const rate = target > smoothed[i] ? 1 - Math.exp(-elapsed * 24) : 1 - Math.exp(-elapsed * 3.5);
+        smoothed[i] += (target - smoothed[i]) * rate;
+        const h = MIN_HEIGHT + (MAX_HEIGHT - MIN_HEIGHT) * smoothed[i];
         bars[i].style.height = Math.max(MIN_HEIGHT, h) + "px";
       }
       requestAnimationFrame(animate);
     }
-    animate();
+    requestAnimationFrame(animate);
   }
 }
