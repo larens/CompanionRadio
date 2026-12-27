@@ -2,7 +2,7 @@
 setlocal EnableExtensions
 
 set "DIR=%~dp0"
-set "LOG_FILE=%TEMP%\ClaudefmHost.log"
+set "LOG_FILE=%TEMP%\CompanionRadioHost.log"
 
 if "%CLAUDE_BIN%"=="" (
   for %%I in (claude.exe claude.cmd claude.bat claude) do (
@@ -46,6 +46,6 @@ if not "%PY_BIN%"=="" (
   )
 )
 
-echo ClaudefmHost: node not found. Please install Node.js (>=18) and retry. 1>&2
+echo CompanionRadioHost: node not found. Please install Node.js (>=18) and retry. 1>&2
 exit /b 127
 

@@ -1,17 +1,18 @@
-# Claudefm Music Assistant
+# 陪伴电台 Companion Radio
 
 中文 · [English](./README.en.md)
 
-Claudefm 是一个 Chromium Side Panel 扩展，把"DJ 对话 + 歌单推荐 + 自动播放"做成一个本地优先的音乐助手。
+陪伴电台（Companion Radio）是一个本地优先的 Chromium Side Panel 音乐陪伴电台，把 AI 对话、歌单推荐、TTS 语音和自动播放组合成一位懂你偏好的私人电台搭子。
 
 - 对话与推荐：通过 Native Messaging 调用本机已有的 AI 工具（Claude Code、Codex、OpenCode、WorkBuddy 等）
-- 本地数据：Host 落盘到本机目录，扩展状态保存在 `chrome.storage.local`
+- 本地数据：Host 落盘到本机 `CompanionRadio` 目录，扩展状态保存在 `chrome.storage.local`
 - 音乐播放：由本地 MusicDL 服务提供搜索与完整音频代理
+- 默认头像：内置 DJ 与用户头像，支持在设置中替换并读取用户自己的头像文件
 
-<img src="https://github.com/larens/Claudefm/blob/main/docs/superpowers/specs/demo.png?raw=true" alt="Demo">
+<img src="https://github.com/larens/CompanionRadio/blob/main/docs/superpowers/specs/demo.png?raw=true" alt="Demo">
 
 
-> **如果这个项目对你有帮助，欢迎点个 ⭐ Star：** https://github.com/larens/Claudefm
+> **如果这个项目对你有帮助，欢迎点个 ⭐ Star：** https://github.com/larens/CompanionRadio
 >
 > Star 能帮助项目被更多人发现，也方便你之后找到更新。
 
@@ -22,10 +23,10 @@ Claudefm 是一个 Chromium Side Panel 扩展，把"DJ 对话 + 歌单推荐 + �
 把下面整段复制给豆包工作、WorkBuddy、Claude Code、Codex 等支持本机操作的 Agent：
 
 ```text
-你是我的本地安装助手。请在我这台电脑上完成 Claudefm 的安装和初始化。不要删除我的文件，不要修改与 Claudefm 无关的配置；安装系统依赖前先征得我的同意。
+你是我的本地安装助手。请在我这台电脑上完成陪伴电台（Companion Radio）的安装和初始化。不要删除我的文件，不要修改与陪伴电台无关的配置；安装系统依赖前先征得我的同意。
 
-仓库地址：https://github.com/larens/Claudefm.git
-目标目录：~/Claudefm（Windows 使用 %USERPROFILE%\Claudefm）。目录已存在就先 git pull；不存在就 git clone。
+仓库地址：https://github.com/larens/CompanionRadio.git
+目标目录：~/CompanionRadio（Windows 使用 %USERPROFILE%\CompanionRadio）。目录已存在就先 git pull；不存在就 git clone。
 
 按顺序完成：
 1. 检查 node -v，要求 >= 18。没有 Node.js 就告诉我，并给出当前系统的安装命令，等我确认后再安装。
@@ -41,7 +42,7 @@ Claudefm 是一个 Chromium Side Panel 扩展，把"DJ 对话 + 歌单推荐 + �
      4) 选择 <扩展目录绝对路径>
 5. 验证：
    - 执行 curl -sS http://127.0.0.1:3001/health，应返回 {"ok":true,"service":"musicdl","port":3001}
-   - 点击浏览器工具栏的 Claudefm 图标打开 Side Panel，首次会出现“快速开始”，应显示 Host 已连接、MusicDL 运行中。
+   - 点击浏览器工具栏的陪伴电台图标打开 Side Panel，首次会出现“快速开始”，应显示 Host 已连接、MusicDL 运行中。
    - 如果显示未连接，完全退出浏览器再重新打开。
 6. 优先检查 OpenCode：执行 opencode --version。版本 >= 1.18 时可直接使用免费模型 opencode/big-pickle，无需登录；版本过旧就提示我执行 opencode upgrade。若没有 OpenCode，再检查 claude --version、codex --version 和 WorkBuddy 自带的 CodeBuddy CLI。不要自动登录或修改账号；如果都没有，只把可选安装方案和影响告诉我，等我确认。
 7. 最后汇总：执行过的命令、仓库目录、扩展 ID、Host/MusicDL 验证结果、可用的本地 AI 工具，以及还需要我手动做什么。
@@ -90,7 +91,7 @@ OpenCode 免费模型有公共额度限制；额度用完后可以稍后重试�
 
 ```text
 ┌──────────────┐      Native Messaging      ┌─────────────────────────────┐
-│ Side Panel UI│  ────────────────────────▶ │ Claudefm Host              │
+│ Side Panel UI│  ────────────────────────▶ │ Companion Radio Host       │
 │ extension/   │                            │ host.cjs / host.py         │
 └──────┬───────┘                            └───────────┬────────────────┘
        │                                               │
@@ -103,7 +104,7 @@ OpenCode 免费模型有公共额度限制；额度用完后可以稍后重试�
            │
            │ Fetch (MusicDL search + audio proxy)
            ▼
-      http://localhost:3001/*             Claudefm data dir
+      http://localhost:3001/*             Companion Radio data dir
       services/musicdl/                 (musicdl_server.py)
       (MusicDL)
 
@@ -197,9 +198,9 @@ DJ 推荐语需要 TTS 服务转换为语音。配置好 MiMo TTS 后，推荐�
 
 在本地数据目录下创建 `tts-config.json`：
 
-- macOS：`~/Documents/Claudefm/tts-config.json`
-- Linux：`~/.local/share/Claudefm/tts-config.json`
-- Windows：`%APPDATA%\Claudefm\tts-config.json`
+- macOS：`~/Documents/CompanionRadio/tts-config.json`
+- Linux：`~/.local/share/CompanionRadio/tts-config.json`
+- Windows：`%APPDATA%\CompanionRadio\tts-config.json`
 
 ```json
 {
@@ -214,7 +215,7 @@ DJ 推荐语需要 TTS 服务转换为语音。配置好 MiMo TTS 后，推荐�
 
 ### 5. 打开侧栏
 
-点击扩展图标，打开 Side Panel → Claudefm。
+点击扩展图标，打开 Side Panel → 陪伴电台。
 
 ## 设置
 
@@ -247,7 +248,7 @@ DJ 推荐语通过 TTS（Text-to-Speech）转换为语音播放。Host 按以下
   "api_key": "your-api-key-here",
   "endpoint": "https://api.xiaomimimo.com/v1/chat/completions",
   "model": "mimo-v2.5-tts",
-  "voice": "白桦",
+  "voice": "冰糖",
   "style": "温柔亲切的电台DJ风格，语速适中，带有感染力"
 }
 ```
@@ -258,12 +259,14 @@ DJ 推荐语通过 TTS（Text-to-Speech）转换为语音播放。Host 按以下
 | `api_key` | MiMo API 密钥（必填） | — |
 | `endpoint` | API 地址 | `https://api.xiaomimimo.com/v1/chat/completions` |
 | `model` | 模型名称 | `mimo-v2.5-tts` |
-| `voice` | 音色名称 | `白桦` |
+| `voice` | 音色名称 | `冰糖` |
 | `style` | 语音风格提示词 | 空 |
+
+可在侧栏「设置 → 语音播报 → 播报音色」中切换音色，支持：冰糖、茉莉、苏打、白桦、Mia、Chloe、Milo、Dean。也可以在 `tts-config.json` 中手动修改 `voice`。
 
 ### 音频缓存
 
-生成的 TTS 音频自动缓存到 `cache/tts/` 目录，文件名为文本内容的 SHA-1 哈希值。相同文本不会重复请求 API。Host 启动时懒加载一个本地 HTTP 服务（`127.0.0.1:<随机端口>`）用于向扩展传输缓存音频，绕过 Native Messaging 的消息大小限制。
+生成的 TTS 音频自动缓存到 `cache/tts/` 目录，缓存键包含音色和文本内容，切换音色后不会复用旧音色缓存。相同音色和文本不会重复请求 API。Host 启动时懒加载一个本地 HTTP 服务（`127.0.0.1:<随机端口>`）用于向扩展传输缓存音频，绕过 Native Messaging 的消息大小限制。
 
 ## 高级安装选项
 
@@ -287,7 +290,7 @@ node host/install.mjs --with-musicdl
 
 ```json
 {
-  "dataDir": "/absolute/path/to/Claudefm-data"
+  "dataDir": "/absolute/path/to/CompanionRadio-data"
 }
 ```
 
@@ -296,16 +299,16 @@ node host/install.mjs --with-musicdl
 ```json
 {
   "extensionId": "abcdefghijklmnopabcdefghijklmnop",
-  "dataDir": "/absolute/path/to/Claudefm-data",
-  "hostAbsolutePath": "/absolute/path/to/claudefm-host.sh"
+  "dataDir": "/absolute/path/to/CompanionRadio-data",
+  "hostAbsolutePath": "/absolute/path/to/companion-radio-host.sh"
 }
 ```
 
 ## 默认本地数据目录
 
-- macOS：`~/Documents/Claudefm`
-- Linux：`${XDG_DATA_HOME:-~/.local/share}/Claudefm`
-- Windows：`%APPDATA%\Claudefm`
+- macOS：`~/Documents/CompanionRadio`
+- Linux：`${XDG_DATA_HOME:-~/.local/share}/CompanionRadio`
+- Windows：`%APPDATA%\CompanionRadio`
 
 目录内容通常包括：
 
@@ -318,19 +321,19 @@ node host/install.mjs --with-musicdl
 ### macOS
 
 - 安装配置：`host/install-macos.json`
-- 日志：`~/Library/Logs/ClaudefmHost.log`
+- 日志：`~/Library/Logs/CompanionRadioHost.log`
 - Native Messaging Hosts：位于各 Chromium 浏览器的 `Library/Application Support/.../NativeMessagingHosts`
 
 ### Linux
 
 - 安装配置：`host/install-linux.json`
-- 日志：`${XDG_STATE_HOME:-~/.local/state}/Claudefm/ClaudefmHost.log`
+- 日志：`${XDG_STATE_HOME:-~/.local/state}/CompanionRadio/CompanionRadioHost.log`
 - Native Messaging Hosts：位于各浏览器的 `~/.config/.../NativeMessagingHosts`
 
 ### Windows
 
 - 安装配置：`host/install-windows.json`
-- 日志：`%TEMP%\ClaudefmHost.log`
+- 日志：`%TEMP%\CompanionRadioHost.log`
 - Native Messaging：安装脚本会写入当前用户注册表 `HKCU\Software\...\NativeMessagingHosts`
 
 ## Troubleshooting
@@ -350,7 +353,7 @@ node host/install.mjs --with-musicdl
 - 歌曲无法播放（音源问题）
 - 运行 `./services/musicdl/start.sh` 启动 MusicDL，默认地址 `http://localhost:3001`
 - 如果提示找不到 musicdl，执行 `python3 -m venv .venv && .venv/bin/pip install musicdl`，或设置 `MUSICDL_PYTHON`
-- 扩展未能自动拉起服务时，查看 `~/Library/Logs/ClaudefmMusicDL.log`（macOS），或重新执行 `node host/install.mjs --with-musicdl`
+- 扩展未能自动拉起服务时，查看 `~/Library/Logs/CompanionRadioMusicDL.log`（macOS），或重新执行 `node host/install.mjs --with-musicdl`
 - 使用 `curl -sS http://127.0.0.1:3001/health` 确认服务健康
 - 在设置面板中检查“MusicDL 音源地址”是否正确
 - MusicDL 仅提供其来源允许访问的完整音频；无法获取完整音频时会跳过该候选
@@ -369,7 +372,7 @@ git diff --check
 
 - DJ 推荐语没有声音
 - 确认 `tts-config.json` 中的 `api_key` 已填写
-- 确认文件路径正确（macOS 默认 `~/Documents/Claudefm/tts-config.json`）
+- 确认文件路径正确（macOS 默认 `~/Documents/CompanionRadio/tts-config.json`）
 - 重启浏览器使配置生效
 
 - 文档转播客生成失败

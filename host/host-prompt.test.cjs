@@ -45,6 +45,41 @@ test("i18n copy provides explainable role labels in zh and en", () => {
   assert.match(i18nSource, /"host\.nextBatch\.roleExplain\.en"/);
 });
 
+test("welcome recommendations use direct MusicBuddy-style copy", () => {
+  const prompt = host.buildPrompt({
+    welcome: true,
+    forceRecommend: true,
+    lang: "zh",
+    text: "opening",
+  });
+  assert.match(prompt, /音乐搭子/);
+  assert.match(prompt, /前两首歌/);
+  assert.match(prompt, /2-3 段/);
+  assert.doesNotMatch(prompt, /不要在 segue 中提及任何歌曲名或歌手名/);
+
+  const schema = host.buildSchema({ directPicks: true });
+  assert.match(schema.properties.segue.description, /前两首/);
+});
+
+test("welcome prompt carries the saved listener nickname", () => {
+  const prompt = host.buildPrompt({
+    welcome: true,
+    forceRecommend: true,
+    lang: "zh",
+    userNickname: "larens",
+    text: "opening",
+  });
+  assert.match(prompt, /【用户称呼】\nlarens/);
+  assert.match(prompt, /绝不能再问“怎么称呼你”/);
+  assert.match(i18nSource, /推荐理由必须来自已提供的历史记忆、画像和当前场景/);
+});
+
+test("next batch copy is short and directly names the first two picks", () => {
+  assert.match(i18nSource, /"host\.nextBatch\.recommendHint": "推荐 3-5 首不重复的歌/);
+  assert.match(i18nSource, /"host\.nextBatch\.recommendHint":[\s\S]*前两首歌名和各自一句理由/);
+  assert.match(i18nSource, /"host\.nextBatch\.recommendHint\.en": "Recommend 3-5 non-duplicate songs/);
+});
+
 test("normal recommendations replace raw history with a bounded profile when present", () => {
   const profile = {
     version: 2,

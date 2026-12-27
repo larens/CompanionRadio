@@ -9,11 +9,11 @@ PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${HOME}/.np
 if [ "$(uname -s)" = "Darwin" ]; then
   LOG_DIR="${HOME}/Library/Logs"
 else
-  LOG_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/Claudefm"
+  LOG_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/CompanionRadio"
 fi
-LOG_FILE="${LOG_DIR}/ClaudefmHost.log"
+LOG_FILE="${LOG_DIR}/CompanionRadioHost.log"
 mkdir -p "${LOG_DIR}" >/dev/null 2>&1 || true
-echo "[$(date)] claudefm-host.sh invoked, DIR=${DIR}, PATH=${PATH}" >>"${LOG_FILE}"
+echo "[$(date)] companion-radio-host.sh invoked, DIR=${DIR}, PATH=${PATH}" >>"${LOG_FILE}"
 
 if [ -z "${CLAUDE_BIN:-}" ]; then
   if command -v claude >/dev/null 2>&1; then
@@ -51,5 +51,5 @@ if [ -n "${PY_BIN}" ] && [ -f "${DIR}/host.py" ]; then
   exec "${PY_BIN}" "${DIR}/host.py" 2>>"${LOG_FILE}"
 fi
 
-echo "ClaudefmHost: neither node nor python3 found." 1>&2
+echo "CompanionRadioHost: neither node nor python3 found." 1>&2
 exit 127

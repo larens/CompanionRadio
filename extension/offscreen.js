@@ -314,6 +314,8 @@ async function requestTtsAudio(text) {
 }
 
 async function playTtsFromUrl(audioUrl, token) {
+  let url = "";
+  let el = null;
   try {
     console.log("[offscreen] playTtsFromUrl fetching:", audioUrl);
     const resp = await fetch(audioUrl);
@@ -322,43 +324,60 @@ async function playTtsFromUrl(audioUrl, token) {
     const blob = await resp.blob();
     console.log("[offscreen] playTtsFromUrl blob size:", blob.size);
     if (!blob.size) return false;
-    const url = URL.createObjectURL(blob);
-    const el = new Audio();
+    url = URL.createObjectURL(blob);
+    el = new Audio();
     el.preload = "auto";
     el.src = url;
     speechAudioEl = el;
+    const stop = createSpeechStopController(el);
 
     let played = false;
     await emitState("speech:start");
-    await new Promise((resolve) => {
-      el.oncanplaythrough = () => {
-        el.play().then(() => { played = true; console.log("[offscreen] playTtsFromUrl play() ok, duration=" + el.duration); }).catch((e) => { console.warn("[offscreen] playTtsFromUrl play() failed:", e); }).finally(() => resolve());
+    const canPlay = new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
       };
-      el.onerror = (e) => { console.warn("[offscreen] playTtsFromUrl audio error:", e); resolve(); };
-      setTimeout(() => { console.warn("[offscreen] playTtsFromUrl canplaythrough timeout"); resolve(); }, 10000);
+      el.oncanplaythrough = () => {
+        el.play().then(() => { played = true; console.log("[offscreen] playTtsFromUrl play() ok, duration=" + el.duration); }).catch((e) => { console.warn("[offscreen] playTtsFromUrl play() failed:", e); }).finally(done);
+      };
+      el.onerror = (e) => { console.warn("[offscreen] playTtsFromUrl audio error:", e); done(); };
+      const timer = setTimeout(() => { console.warn("[offscreen] playTtsFromUrl canplaythrough timeout"); done(); }, 10000);
     });
-    if (!played) {
+    await stop.wait(canPlay);
+    if (!played || stop.stopped) {
       console.warn("[offscreen] playTtsFromUrl not played, returning false");
-      speechAudioEl = null;
-      try { URL.revokeObjectURL(url); } catch {}
-      return false;
+      cleanupSpeechElement(el, url);
+      return stop.stopped;
     }
     // Periodically emit progress while playing
     const progressInterval = setInterval(() => { emitState("speech:progress").catch(() => {}); }, 200);
-    await new Promise((resolve) => {
-      el.onended = () => { console.log("[offscreen] playTtsFromUrl ended"); resolve(); };
-      el.onerror = (e) => { console.warn("[offscreen] playTtsFromUrl playback error:", e); resolve(); };
+    const ended = new Promise((resolve) => {
+      let settled = false;
+      let timer = null;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve();
+      };
+      el.onended = () => { console.log("[offscreen] playTtsFromUrl ended"); done(); };
+      el.onerror = (e) => { console.warn("[offscreen] playTtsFromUrl playback error:", e); done(); };
       const dur = Number(el.duration || 0);
       const timeout = isFinite(dur) && dur > 0 ? Math.max(dur * 1000 + 10000, 60000) : 120000;
       console.log("[offscreen] playTtsFromUrl waiting for end, duration=" + dur + ", timeout=" + timeout);
-      setTimeout(() => { console.warn("[offscreen] playTtsFromUrl ended-by-timeout"); resolve(); }, timeout);
+      timer = setTimeout(() => { console.warn("[offscreen] playTtsFromUrl ended-by-timeout"); done(); }, timeout);
     });
+    await stop.wait(ended);
     clearInterval(progressInterval);
-    speechAudioEl = null;
-    try { URL.revokeObjectURL(url); } catch {}
+    cleanupSpeechElement(el, url);
     return true;
   } catch (e) {
     console.warn("[offscreen] playTtsFromUrl exception:", e);
+    if (el) cleanupSpeechElement(el, url);
     return false;
   }
 }
@@ -375,35 +394,89 @@ async function playTtsAudio(text, token) {
   el.preload = "auto";
   el.src = url;
   speechAudioEl = el;
+  const stop = createSpeechStopController(el);
 
   let played = false;
   await emitState("speech:start");
-  await new Promise((resolve) => {
-    el.oncanplaythrough = () => {
-      el.play().then(() => { played = true; console.log("[offscreen] playTtsAudio play() ok, duration=" + el.duration); }).catch((e) => { console.warn("[offscreen] playTtsAudio play() failed:", e); }).finally(() => resolve());
+  const canPlay = new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
     };
-    el.onerror = (e) => { console.warn("[offscreen] playTtsAudio audio error:", e); resolve(); };
-    setTimeout(() => { console.warn("[offscreen] playTtsAudio canplaythrough timeout"); resolve(); }, 10000);
+    el.oncanplaythrough = () => {
+      el.play().then(() => { played = true; console.log("[offscreen] playTtsAudio play() ok, duration=" + el.duration); }).catch((e) => { console.warn("[offscreen] playTtsAudio play() failed:", e); }).finally(done);
+    };
+    el.onerror = (e) => { console.warn("[offscreen] playTtsAudio audio error:", e); done(); };
+    const timer = setTimeout(() => { console.warn("[offscreen] playTtsAudio canplaythrough timeout"); done(); }, 10000);
   });
-  if (!played) {
+  await stop.wait(canPlay);
+  if (!played || stop.stopped) {
     console.warn("[offscreen] playTtsAudio not played");
-    speechAudioEl = null;
-    try { URL.revokeObjectURL(url); } catch {}
-    return false;
+    cleanupSpeechElement(el, url);
+    return stop.stopped;
   }
   const progressInterval = setInterval(() => { emitState("speech:progress").catch(() => {}); }, 200);
-  await new Promise((resolve) => {
-    el.onended = () => { console.log("[offscreen] playTtsAudio ended"); resolve(); };
-    el.onerror = (e) => { console.warn("[offscreen] playTtsAudio playback error:", e); resolve(); };
+  const ended = new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve();
+    };
+    el.onended = () => { console.log("[offscreen] playTtsAudio ended"); done(); };
+    el.onerror = (e) => { console.warn("[offscreen] playTtsAudio playback error:", e); done(); };
     const dur = Number(el.duration || 0);
     const timeout = isFinite(dur) && dur > 0 ? Math.max(dur * 1000 + 10000, 60000) : 120000;
     console.log("[offscreen] playTtsAudio waiting for end, duration=" + dur + ", timeout=" + timeout);
-    setTimeout(() => { console.warn("[offscreen] playTtsAudio ended-by-timeout"); resolve(); }, timeout);
+    timer = setTimeout(() => { console.warn("[offscreen] playTtsAudio ended-by-timeout"); done(); }, timeout);
   });
+  await stop.wait(ended);
   clearInterval(progressInterval);
-  speechAudioEl = null;
-  try { URL.revokeObjectURL(url); } catch {}
+  cleanupSpeechElement(el, url);
   return true;
+}
+
+function createSpeechStopController(el) {
+  let stopped = false;
+  let resolveStop;
+  const stopPromise = new Promise((resolve) => { resolveStop = resolve; });
+  el.__claudefmStop = () => {
+    if (stopped) return;
+    stopped = true;
+    resolveStop();
+  };
+  return {
+    get stopped() { return stopped; },
+    wait: (promise) => Promise.race([promise, stopPromise]),
+  };
+}
+
+function cleanupSpeechElement(el, url) {
+  if (!el) return;
+  if (speechAudioEl === el) speechAudioEl = null;
+  try { el.oncanplaythrough = null; } catch {}
+  try { el.onended = null; } catch {}
+  try { el.onerror = null; } catch {}
+  el.__claudefmStop = null;
+  try { URL.revokeObjectURL(url); } catch {}
+}
+
+function stopSpeechAudio() {
+  if (!speechAudioEl) return;
+  const el = speechAudioEl;
+  speechAudioEl = null;
+  try { if (typeof el.__claudefmStop === "function") el.__claudefmStop(); } catch {}
+  try { el.pause(); } catch {}
+  try { el.currentTime = 0; } catch {}
+  try {
+    el.src = "";
+    el.load();
+  } catch {}
 }
 
 function randomInt(minInclusive, maxInclusive) {
@@ -573,6 +646,7 @@ async function playAt(index) {
   try {
     activeAudio.pause();
   } catch {}
+  stopSpeechAudio();
   if ("speechSynthesis" in window) {
     try {
       window.speechSynthesis.cancel();
@@ -580,7 +654,6 @@ async function playAt(index) {
   }
   speechActive = false;
   speechPaused = false;
-  speechAudioEl = null;
   await emitState("track:selected");
 
   if (isSpeechItem(track)) {
@@ -863,12 +936,7 @@ async function resetPlayer() {
   } catch {}
   // 停止 TTS 推荐语音频，防止与新会话重叠
   ++playRequestToken;
-  if (speechAudioEl) {
-    try { speechAudioEl.pause(); } catch {}
-    try { speechAudioEl.currentTime = 0; } catch {}
-    try { speechAudioEl.src = ""; speechAudioEl.load(); } catch {}
-    speechAudioEl = null;
-  }
+  stopSpeechAudio();
   resetAudioElement(activeAudio);
   resetAudioElement(preloadAudio);
   if ("speechSynthesis" in window) {

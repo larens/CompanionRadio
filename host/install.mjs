@@ -92,22 +92,52 @@ function isAbsolutePathForCurrentPlatform(targetPath) {
   return path.isAbsolute(String(targetPath || ""));
 }
 
+function resolveDefaultDataDir(platform, folderName) {
+  const home = os.homedir();
+  if (platform === "darwin") return path.join(home, "Documents", folderName);
+  if (platform === "win32") {
+    const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
+    return path.join(appData, folderName);
+  }
+  const xdgDataHome = process.env.XDG_DATA_HOME;
+  return path.join(xdgDataHome || path.join(home, ".local", "share"), folderName);
+}
+
 function resolveDataDir(platform, config, args) {
-  const requested = args.dataDir || config.dataDir || process.env.CLAUDEFM_DATA_DIR || "";
+  const requested =
+    args.dataDir ||
+    config.dataDir ||
+    process.env.COMPANION_RADIO_DATA_DIR ||
+    process.env.CLAUDEFM_DATA_DIR ||
+    "";
   if (requested) {
     if (!isAbsolutePathForCurrentPlatform(requested)) {
       throw new Error(`dataDir must be an absolute path: ${requested}`);
     }
     return path.resolve(String(requested));
   }
-  const home = os.homedir();
-  if (platform === "darwin") return path.join(home, "Documents", "Claudefm");
-  if (platform === "win32") {
-    const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
-    return path.join(appData, "Claudefm");
-  }
-  const xdgDataHome = process.env.XDG_DATA_HOME;
-  return path.join(xdgDataHome || path.join(home, ".local", "share"), "Claudefm");
+  return resolveDefaultDataDir(platform, "CompanionRadio");
+}
+
+function migrateLegacyDataDir(targetDir, platform) {
+  if (targetDir !== resolveDefaultDataDir(platform, "CompanionRadio")) return;
+  const legacyDir = resolveDefaultDataDir(platform, "Claudefm");
+  if (fs.existsSync(targetDir) || !fs.existsSync(legacyDir)) return;
+  try {
+    try {
+      fs.renameSync(legacyDir, targetDir);
+    } catch {
+      fs.cpSync(legacyDir, targetDir, { recursive: true });
+    }
+    const readmePath = path.join(targetDir, "README.txt");
+    if (fs.existsSync(readmePath)) {
+      const content = fs.readFileSync(readmePath, "utf8").replaceAll(
+        "Claudefm local runtime data",
+        "Companion Radio local runtime data"
+      );
+      fs.writeFileSync(readmePath, content, "utf8");
+    }
+  } catch {}
 }
 
 function resolveTemplatePath() {
@@ -209,7 +239,7 @@ function initializeRuntimeData(dataDir) {
   ensureFile(
     path.join(dataDir, "README.txt"),
     [
-      "Claudefm local runtime data",
+      "Companion Radio local runtime data",
       "",
       "music.md  : user music memory profile",
       "list.md   : playlist history",
@@ -226,10 +256,12 @@ function initializeRuntimeData(dataDir) {
 function writeManifestToDirs(manifest, dirs) {
   const result = { manifestPaths: [], failures: [] };
   for (const targetDir of dirs) {
-    const manifestPath = path.join(targetDir, "com.claudefm.host.json");
+    const manifestPath = path.join(targetDir, "com.companionradio.host.json");
+    const legacyManifestPath = path.join(targetDir, "com.claudefm.host.json");
     try {
       fs.mkdirSync(targetDir, { recursive: true });
       fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
+      try { fs.rmSync(legacyManifestPath, { force: true }); } catch {}
       result.manifestPaths.push(manifestPath);
     } catch (error) {
       const message = error?.message ? String(error.message) : String(error);
@@ -249,9 +281,9 @@ function windowsRegAdd(browserKey, manifestPath) {
 }
 
 function installWindows(manifest) {
-  const manifestPath = path.resolve(__dirname, "com.claudefm.host.json");
+  const manifestPath = path.resolve(__dirname, "com.companionradio.host.json");
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
-  const hostName = "com.claudefm.host";
+  const hostName = "com.companionradio.host";
   const registryKeys = [
     `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${hostName}`,
     `HKCU\\Software\\Chromium\\NativeMessagingHosts\\${hostName}`,
@@ -325,7 +357,7 @@ function printSummary({
     warnings.push(`Manifest write failed: ${failure.path} (${failure.message})`);
   }
   const lines = [
-    "Claudefm host install complete.",
+    "Companion Radio host install complete.",
     `Platform: ${platform}`,
     `Config: ${configPath}`,
     `Runtime config: ${runtimeConfigPath}`,
@@ -378,7 +410,9 @@ if (!extensionIds.length) {
 validateExtensionIds(extensionIds);
 
 const defaultHostPath =
-  platform === "win32" ? path.resolve(__dirname, "claudefm-host.cmd") : path.resolve(__dirname, "claudefm-host.sh");
+  platform === "win32"
+    ? path.resolve(__dirname, "companion-radio-host.cmd")
+    : path.resolve(__dirname, "companion-radio-host.sh");
 const hostPath = String(args.hostAbsolutePath || config.hostAbsolutePath || defaultHostPath);
 if (!hostPath) throw new Error("Missing hostAbsolutePath");
 if (!isAbsolutePathForCurrentPlatform(hostPath)) {
@@ -387,6 +421,7 @@ if (!isAbsolutePathForCurrentPlatform(hostPath)) {
 if (platform !== "win32") ensureExecutable(hostPath);
 
 const dataDir = resolveDataDir(platform, config, args);
+migrateLegacyDataDir(dataDir, platform);
 const initSummary = initializeRuntimeData(dataDir);
 const runtimeConfigPath = writeRuntimeConfig({ dataDir });
 
@@ -401,8 +436,8 @@ if (args["with-musicdl"] === "true") {
 }
 
 const manifest = {
-  name: "com.claudefm.host",
-  description: "Claudefm Native Host",
+  name: "com.companionradio.host",
+  description: "Companion Radio Native Host",
   path: hostPath,
   type: "stdio",
   allowed_origins: extensionIds.map((id) => `chrome-extension://${id}/`),

@@ -2,6 +2,7 @@ const DEFAULT_MUSICDL_API_BASE = "http://localhost:3001";
 const MAX_SONG_CANDIDATES = 6;
 const PROXY_RANGE_HEADER = "bytes=0-31";
 const VALIDATE_TIMEOUT_MS = 3000;
+const VERIFY_CONCURRENCY = 3;
 
 const NAME_EXACT = 10;
 const NAME_CANDIDATE_INCLUDES_QUERY = 6;
@@ -13,6 +14,7 @@ const ALBUM_EXACT = 6;
 const ALBUM_CANDIDATE_INCLUDES_QUERY = 4;
 const ALBUM_QUERY_INCLUDES_CANDIDATE = 2;
 const MAX_SCORE = NAME_EXACT + ARTIST_EXACT + ALBUM_EXACT;
+const MIN_MATCH_SCORE = 13;
 
 export function normalizeTrackText(value) {
   return String(value ?? "").trim().toLowerCase().replace(/\s+/g, "");
@@ -180,9 +182,13 @@ export async function verifyMusicdlCandidate(suggestion, options = {}) {
         similarity: trackSimilarity(score),
       };
     })
-    .filter((entry) => entry.candidate.name)
+    .filter((entry) => entry.candidate.name && entry.score >= MIN_MATCH_SCORE)
     .sort((a, b) => (b.score - a.score) || (a.song?.id - b.song?.id))
     .slice(0, MAX_SONG_CANDIDATES);
+
+  if (candidates.length === 0) {
+    return { ok: false, failure: failure("no-track", track, "no sufficiently matching MusicDL track") };
+  }
 
   let classification = "no-url";
   let lastMessage = "no playable song URL";
@@ -221,10 +227,22 @@ export async function verifyMusicdlCandidate(suggestion, options = {}) {
 
 export async function verifyMusicdlCandidates(suggestions, options = {}) {
   const list = Array.isArray(suggestions) ? suggestions : [];
+  const results = new Array(list.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(VERIFY_CONCURRENCY, list.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < list.length) {
+        const index = nextIndex;
+        nextIndex += 1;
+        results[index] = await verifyMusicdlCandidate(list[index], options);
+      }
+    })
+  );
   const verified = [];
   const failures = [];
-  for (const suggestion of list) {
-    const result = await verifyMusicdlCandidate(suggestion, options);
+  for (const result of results) {
+    if (!result) continue;
     if (result.ok) verified.push(result.candidate);
     else failures.push(result.failure);
   }

@@ -9,6 +9,8 @@ elif [ -x "${SCRIPT_DIR}/../../.venv/bin/python" ]; then
   PYTHON_BIN="${SCRIPT_DIR}/../../.venv/bin/python"
 elif [ -x "${SCRIPT_DIR}/.venv/bin/python" ]; then
   PYTHON_BIN="${SCRIPT_DIR}/.venv/bin/python"
+elif [ -x "/private/tmp/companion-radio-venv/bin/python" ]; then
+  PYTHON_BIN="/private/tmp/companion-radio-venv/bin/python"
 elif [ -x "/private/tmp/claudefm-venv/bin/python" ]; then
   PYTHON_BIN="/private/tmp/claudefm-venv/bin/python"
 elif command -v python3 >/dev/null 2>&1; then
@@ -20,6 +22,8 @@ fi
 
 if [ -n "${MUSICDL_SITE_PACKAGES:-}" ]; then
   export PYTHONPATH="${MUSICDL_SITE_PACKAGES}${PYTHONPATH:+:${PYTHONPATH}}"
+elif [ "${PYTHON_BIN}" = "/private/tmp/companion-radio-venv/bin/python" ]; then
+  export PYTHONPATH="/private/tmp/companion-radio-venv/lib/python3.11/site-packages${PYTHONPATH:+:${PYTHONPATH}}"
 elif [ "${PYTHON_BIN}" = "/private/tmp/claudefm-venv/bin/python" ]; then
   export PYTHONPATH="/private/tmp/claudefm-venv/lib/python3.11/site-packages${PYTHONPATH:+:${PYTHONPATH}}"
 fi

@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Claudefm",
+  "name": "陪伴电台",
   "version": "0.0.1",
-  "description": "Claudefm side panel radio",
+  "description": "陪伴电台：本地优先的 AI 音乐陪伴与推荐电台",
   "action": {
-    "default_title": "Claudefm",
+    "default_title": "陪伴电台",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",

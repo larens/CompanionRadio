@@ -409,13 +409,13 @@ def list_configured_models():
             extract_model_strings(data, found)
         except Exception:
             continue
-    env_model = os.environ.get("CLAUDEFM_TTS_MODEL") or os.environ.get("CLAUDE_TTS_MODEL") or os.environ.get("TTS_MODEL")
+    env_model = os.environ.get("COMPANION_RADIO_TTS_MODEL") or os.environ.get("CLAUDEFM_TTS_MODEL") or os.environ.get("CLAUDE_TTS_MODEL") or os.environ.get("TTS_MODEL")
     if env_model:
         found.add(str(env_model).strip())
     return [m for m in sorted(found) if m]
 
 def pick_tts_models():
-    env_model = os.environ.get("CLAUDEFM_TTS_MODEL") or os.environ.get("CLAUDE_TTS_MODEL") or os.environ.get("TTS_MODEL")
+    env_model = os.environ.get("COMPANION_RADIO_TTS_MODEL") or os.environ.get("CLAUDEFM_TTS_MODEL") or os.environ.get("CLAUDE_TTS_MODEL") or os.environ.get("TTS_MODEL")
     configured = list_configured_models()
     preferred = []
     if env_model:
@@ -582,7 +582,7 @@ def fetch_lyrics_lrclib(track_name, artist_name, timeout=12):
     url = f"https://lrclib.net/api/get?{params}"
     headers = {
         "accept": "application/json",
-        "user-agent": "ClaudefmHost/1.0",
+        "user-agent": "CompanionRadioHost/2.0",
     }
     try:
         payload = fetch_json(url, headers=headers, timeout=timeout)
@@ -604,7 +604,7 @@ def fetch_lyrics_lyrics_ovh(track_name, artist_name, timeout=12):
     )
     headers = {
         "accept": "application/json",
-        "user-agent": "ClaudefmHost/1.0",
+        "user-agent": "CompanionRadioHost/2.0",
     }
     try:
         payload = fetch_json(url, headers=headers, timeout=timeout)
@@ -635,10 +635,10 @@ def build_lyric_interlude_schema():
     }
 
 def build_lyric_interlude_prompt(input_data, tracks_with_lyrics):
-    dj_raw = input_data.get("djName", "Claudefm")
+    dj_raw = input_data.get("djName", "陪伴电台")
     dj = str(dj_raw).replace("\n", " ").replace("\r", " ").strip()[:24]
     if not dj:
-        dj = "Claudefm"
+        dj = "陪伴电台"
     profile = str(input_data.get("profileSummary", "") or "")
 
     blocks = []
@@ -654,7 +654,7 @@ def build_lyric_interlude_prompt(input_data, tracks_with_lyrics):
         ]))
 
     instructions = [
-        f"你是 Claudefm 的 DJ {dj}。回复必须是中文。",
+        f"你是陪伴电台的 DJ {dj}。回复必须是中文。",
         "你将做一段电台插播：基于本段 3-5 首歌的歌词，做一次“合集情绪串讲“。",
         "要求：",
         "- 只输出 JSON，字段遵循 schema（只有 text）。",
@@ -743,7 +743,7 @@ def get_location_name(latitude, longitude):
     try:
         params = urllib.parse.urlencode({"format": "jsonv2", "lat": str(latitude), "lon": str(longitude)})
         url = f"https://nominatim.openstreetmap.org/reverse?{params}"
-        data = fetch_json(url, headers={"User-Agent": "Claudefm/0.0.1"})
+        data = fetch_json(url, headers={"User-Agent": "CompanionRadio/0.0.1"})
         address = data.get("address") if isinstance(data, dict) else None
         if not isinstance(address, dict):
             return ""
@@ -767,7 +767,7 @@ def get_weather(latitude, longitude):
             }
         )
         url = f"https://api.open-meteo.com/v1/forecast?{params}"
-        data = fetch_json(url, headers={"User-Agent": "Claudefm/0.0.1"})
+        data = fetch_json(url, headers={"User-Agent": "CompanionRadio/0.0.1"})
         cw = data.get("current_weather") if isinstance(data, dict) else None
         if not isinstance(cw, dict):
             return None
@@ -848,25 +848,38 @@ def read_install_config():
             continue
     return {}
 
-def get_default_claudefm_folder():
+def get_default_data_folder(folder_name="CompanionRadio"):
     home = os.path.expanduser("~")
     if sys.platform == "darwin":
-        return os.path.join(home, "Documents", "Claudefm")
+        return os.path.join(home, "Documents", folder_name)
     if sys.platform.startswith("win"):
         appdata = os.environ.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
-        return os.path.join(appdata, "Claudefm")
+        return os.path.join(appdata, folder_name)
     data_home = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
-    return os.path.join(data_home, "Claudefm")
+    return os.path.join(data_home, folder_name)
+
+def get_default_claudefm_folder():
+    return get_default_data_folder("CompanionRadio")
 
 def get_claudefm_folder():
-    env_dir = str(os.environ.get("CLAUDEFM_DATA_DIR") or "").strip()
+    env_dir = str(
+        os.environ.get("COMPANION_RADIO_DATA_DIR")
+        or os.environ.get("CLAUDEFM_DATA_DIR")
+        or ""
+    ).strip()
     if env_dir and os.path.isabs(env_dir):
         return env_dir
     config = read_install_config()
     config_dir = str(config.get("dataDir", "") if isinstance(config, dict) else "").strip()
     if config_dir and os.path.isabs(config_dir):
         return config_dir
-    return get_default_claudefm_folder()
+    preferred = get_default_claudefm_folder()
+    if os.path.exists(preferred):
+        return preferred
+    legacy = get_default_data_folder("Claudefm")
+    if os.path.exists(legacy):
+        return legacy
+    return preferred
 
 def get_music_file_path():
     return os.path.join(get_claudefm_folder(), "music.md")
@@ -894,8 +907,44 @@ def sha1_hex(text):
 # MiMo TTS
 # ---------------------------------------------------------------------------
 
+MIMO_TTS_VOICES = ["冰糖", "茉莉", "苏打", "白桦", "Mia", "Chloe", "Milo", "Dean"]
+DEFAULT_MIMO_TTS_VOICE = "冰糖"
+
+def normalize_mimo_tts_voice(voice):
+    raw = str(voice or "").strip()
+    if not raw:
+        return DEFAULT_MIMO_TTS_VOICE
+    for item in MIMO_TTS_VOICES:
+        if item.lower() == raw.lower():
+            return item
+    return DEFAULT_MIMO_TTS_VOICE
+
 def get_tts_config_path():
     return os.path.join(get_claudefm_folder(), "tts-config.json")
+
+def get_tts_voice_setting():
+    data = safe_json_load(get_tts_config_path())
+    raw = data.get("voice", "") if isinstance(data, dict) else ""
+    return normalize_mimo_tts_voice(raw)
+
+def set_tts_voice_setting(voice_id):
+    raw = str(voice_id or "").strip()
+    matched = None
+    for item in MIMO_TTS_VOICES:
+        if item.lower() == raw.lower():
+            matched = item
+            break
+    if not matched:
+        return {"ok": False, "error": f"unsupported voice: {raw}"}
+    path = get_tts_config_path()
+    data = safe_json_load(path)
+    next_data = dict(data) if isinstance(data, dict) else {}
+    next_data["voice"] = matched
+    try:
+        safe_json_write(path, next_data)
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": True, "voice": matched}
 
 def load_tts_config():
     p = get_tts_config_path()
@@ -910,7 +959,7 @@ def load_tts_config():
         "api_key": api_key,
         "endpoint": str(data.get("endpoint", "https://api.xiaomimimo.com/v1/chat/completions") or "https://api.xiaomimimo.com/v1/chat/completions").strip(),
         "model": str(data.get("model", "mimo-v2.5-tts") or "mimo-v2.5-tts").strip(),
-        "voice": str(data.get("voice", "冰糖") or "冰糖").strip(),
+        "voice": normalize_mimo_tts_voice(data.get("voice")),
         "style": str(data.get("style", "") or "").strip(),
     }
 
@@ -967,12 +1016,13 @@ def mimo_tts_synthesize(text, config):
     print(f"[mimo] tts success: audio base64 length={len(audio_data)}", file=sys.stderr)
     return {"ok": True, "audio": {"mime": "audio/wav", "base64": audio_data}}
 
-def get_tts_cache_path(text):
+def get_tts_cache_path(text, voice=None):
     folders = ensure_cache_folders()
-    return os.path.join(folders["tts"], f"{sha1_hex(text)}.mp3")
+    voice_key = normalize_mimo_tts_voice(voice)
+    return os.path.join(folders["tts"], f"{sha1_hex(voice_key + chr(0) + str(text or ''))}.mp3")
 
-def cache_tts_audio(text, audio_b64):
-    path = get_tts_cache_path(text)
+def cache_tts_audio(text, audio_b64, voice=None):
+    path = get_tts_cache_path(text, voice)
     try:
         data = base64.b64decode(audio_b64)
         if len(data) > 4 * 1024 * 1024:
@@ -983,8 +1033,8 @@ def cache_tts_audio(text, audio_b64):
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
-def get_cached_tts(text):
-    path = get_tts_cache_path(text)
+def get_cached_tts(text, voice=None):
+    path = get_tts_cache_path(text, voice)
     if not os.path.isfile(path):
         return {"ok": True, "hit": False}
     try:
@@ -1039,7 +1089,7 @@ def download_cover_to_path(url, out_path, timeout=8):
     if not u or not (u.startswith("http://") or u.startswith("https://")):
         return {"ok": False, "error": "invalid cover url"}
     try:
-        req = urllib.request.Request(u, headers={"user-agent": "ClaudefmHost/1.0"})
+        req = urllib.request.Request(u, headers={"user-agent": "CompanionRadioHost/2.0"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             ct = resp.headers.get("content-type", "")
             data = resp.read()
@@ -1444,14 +1494,14 @@ def apply_memory(profile_summary, memory):
     return "\n".join(lines[-200:])
 
 def build_chat_only_prompt(input_data):
-    dj_raw = input_data.get("djName", "Claudefm")
+    dj_raw = input_data.get("djName", "陪伴电台")
     dj = str(dj_raw).replace("\n", " \u201c).replace(\u201d\r", " ").strip()[:24]
     if not dj:
-        dj = "Claudefm"
+        dj = "陪伴电台"
     profile = input_data.get("profileSummary", "")
 
     instructions = [
-        f"你是 Claudefm 的 DJ {dj}。回复必须是中文。",
+        f"你是陪伴电台的 DJ {dj}。回复必须是中文。",
         "你的任务：根据用户消息进行简短友好的对话回应。",
         "风格：电台 DJ，亲切自然，简洁有温度。",
         "禁止推荐歌单，只做对话回应。",
@@ -1469,10 +1519,10 @@ def build_chat_only_prompt(input_data):
     ])
 
 def build_prompt(input_data):
-    dj_raw = input_data.get("djName", "Claudefm")
+    dj_raw = input_data.get("djName", "陪伴电台")
     dj = str(dj_raw).replace("\n", " ").replace("\r", " ").strip()[:24]
     if not dj:
-        dj = "Claudefm"
+        dj = "陪伴电台"
     provider = input_data.get("provider", "qq")
     profile = input_data.get("profileSummary", "")
     scene = input_data.get("scene", "")
@@ -1509,7 +1559,7 @@ def build_prompt(input_data):
         return "\n".join(out)
 
     instructions = [
-        f"你是 Claudefm 的 DJ {dj}。回复必须是中文。",
+        f"你是陪伴电台的 DJ {dj}。回复必须是中文。",
         "你的任务：根据用户消息、画像摘要、场景信息，给出电台式回应。",
         f"当前音源来源偏好：{provider}。",
         "必须输出 JSON，字段遵循给定 schema。",
@@ -1568,7 +1618,7 @@ def build_prompt(input_data):
         return "\n".join(out)
 
     instructions = [
-        f"你是 Claudefm 的 DJ {dj}。回复必须是中文。",
+        f"你是陪伴电台的 DJ {dj}。回复必须是中文。",
         "你的任务：根据用户消息、画像摘要、场景信息，给出电台式回应。",
         f"当前音源来源偏好：{provider}。",
         "必须输出 JSON，字段遵循给定 schema。",
@@ -1728,12 +1778,12 @@ def export_memory_md(dj_name, profile_summary):
     path = get_music_file_path()
     os.makedirs(folder, exist_ok=True)
 
-    dj = str(dj_name or "Claudefm").replace("\n", " ").replace("\r", " ").strip()[:24] or "Claudefm"
+    dj = str(dj_name or "陪伴电台").replace("\n", " ").replace("\r", " ").strip()[:24] or "陪伴电台"
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     summary = str(profile_summary or "").strip()
 
     lines = []
-    lines.append("# Claudefm Memory")
+    lines.append("# Companion Radio Memory")
     lines.append("")
     lines.append(f"- DJ: {dj}")
     lines.append(f"- Exported: {now}")
@@ -1776,7 +1826,7 @@ def optimize_memory_file(dj_name, profile_summary, template_path):
     except Exception:
         existing = ""
 
-    dj = str(dj_name or "Claudefm").replace("\n", " ").replace("\r", " ").strip()[:24] or "Claudefm"
+    dj = str(dj_name or "陪伴电台").replace("\n", " ").replace("\r", " ").strip()[:24] or "陪伴电台"
     summary = str(profile_summary or "").strip()
 
     prompt = "\n".join([
@@ -1942,26 +1992,39 @@ def main():
             except Exception as e:
                 send_message({"ok": False, "error": str(e)})
             continue
+        if mtype == "getTtsVoice":
+            send_message({
+                "ok": True,
+                "voice": get_tts_voice_setting(),
+                "defaultVoice": DEFAULT_MIMO_TTS_VOICE,
+                "voices": MIMO_TTS_VOICES,
+            })
+            continue
+        if mtype == "setTtsVoice":
+            send_message(set_tts_voice_setting(msg.get("voiceId", "")))
+            continue
         if mtype == "tts":
             try:
                 text = str(msg.get("text", "") or "").strip()
                 if not text:
                     send_message({"ok": False, "error": "empty text"})
                     continue
+                mimo_cfg = load_tts_config()
+                voice = normalize_mimo_tts_voice(msg.get("voiceId") or (mimo_cfg or {}).get("voice"))
 
                 # 1) 缓存命中
-                cached = get_cached_tts(text)
+                cached = get_cached_tts(text, voice)
                 if cached.get("ok") and cached.get("hit"):
                     send_message({"ok": True, "audio": cached["audio"], "provider": "cache", "path": cached.get("path", "")})
                     continue
 
                 # 2) MiMo TTS
-                mimo_cfg = load_tts_config()
                 if mimo_cfg:
+                    mimo_cfg["voice"] = voice
                     resp = mimo_tts_synthesize(text, mimo_cfg)
                     if resp.get("ok"):
                         audio = resp["audio"]
-                        cache_tts_audio(text, audio["base64"])
+                        cache_tts_audio(text, audio["base64"], voice)
                         send_message({"ok": True, "audio": audio, "provider": "mimo"})
                         continue
 
@@ -1989,7 +2052,7 @@ def main():
                         if len(data) > 4 * 1024 * 1024:
                             last_error = "audio too large"
                             continue
-                        cache_tts_audio(text, b64)
+                        cache_tts_audio(text, b64, voice)
                         send_message({"ok": True, "audio": {"mime": guessed or mime or "audio/wav", "base64": b64}, "provider": "claude_tts", "model": m})
                         break
                     else:
@@ -2053,7 +2116,7 @@ def main():
             continue
         if mtype == "exportMemoryMd":
             try:
-                resp = export_memory_md(msg.get("djName", "Claudefm"), msg.get("profileSummary", ""))
+                resp = export_memory_md(msg.get("djName", "陪伴电台"), msg.get("profileSummary", ""))
                 send_message(resp)
             except Exception as e:
                 send_message({"ok": False, "error": str(e)})
@@ -2061,7 +2124,7 @@ def main():
         if mtype == "optimizeMemoryFile":
             try:
                 resp = optimize_memory_file(
-                    msg.get("djName", "Claudefm"),
+                    msg.get("djName", "陪伴电台"),
                     msg.get("profileSummary", ""),
                     msg.get("templatePath", ""),
                 )
@@ -2112,7 +2175,7 @@ def main():
 
                 scene = build_welcome_scene(lat, lon, profile)
                 payload = {
-                    "djName": msg.get("djName", "Claudefm"),
+                    "djName": msg.get("djName", "陪伴电台"),
                     "provider": msg.get("provider", "paojiao"),
                     "profileSummary": profile,
                     "scene": scene,

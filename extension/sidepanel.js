@@ -1,5 +1,7 @@
 const { __t, __lang } = window;
 const obT = (zh, en) => (__lang === "en" ? en : zh);
+const DEFAULT_DJ_AVATAR_URL = chrome.runtime.getURL("img/dj.png");
+const DEFAULT_USER_AVATAR_URL = chrome.runtime.getURL("img/user.png");
 
 const port = chrome.runtime.connect({ name: "sidepanel" });
 let portDisconnected = false;
@@ -70,6 +72,7 @@ const elSettingsKeepSession = document.getElementById("settingsKeepSession");
 const elSettingsAutoRecommend = document.getElementById("settingsAutoRecommend");
 const elSettingsMusicdlApiBase = document.getElementById("settingsMusicdlApiBase");
 const elSettingsMusicdlApiBaseSave = document.getElementById("settingsMusicdlApiBaseSave");
+const elSettingsTtsVoiceSelect = document.getElementById("settingsTtsVoiceSelect");
 const elSettingsOnboardingLabel = document.getElementById("settingsOnboardingLabel");
 const elSettingsOnboardingOpen = document.getElementById("settingsOnboardingOpen");
 
@@ -135,7 +138,7 @@ let userPaused = false;
 let segueSpokenInQueue = 0;
 let seeking = false;
 let hintTimer = null;
-let djName = "Claudefm";
+let djName = "陪伴电台";
 let preloadIndex = -1;
 let preloadStatus = "idle";
 let playerPlaying = false;
@@ -160,12 +163,14 @@ let segueHighlightStart = 0;
 let lastSegueText = "";
 
 let userNickname = "";
-let userAvatarDataUrl = "";
+let userAvatarDataUrl = DEFAULT_USER_AVATAR_URL;
 
 const SESSION_KEY = "sidepanelSessionV1";
 let keepSessionOnClose = true;
 let autoRecommendPlay = true;
 let welcomeSessionReady = false;
+let pendingWelcomeResult = null;
+let recommendationPlayToken = 0;
 let sessionMessages = [];
 let sessionSaveTimer = null;
 
@@ -388,10 +393,10 @@ async function requestTtsAudioUrl(text) {
       chrome.runtime.sendMessage({ type: "tts", text: String(text || "").trim() }),
       new Promise((resolve) => setTimeout(() => resolve(null), 25000)),
     ]);
-    console.log("[ClaudeFM] requestTtsAudioUrl response:", JSON.stringify({ ok: resp?.ok, provider: resp?.provider, error: resp?.error, hasUrl: !!resp?.audioUrl }));
+    console.log("[CompanionRadio] requestTtsAudioUrl response:", JSON.stringify({ ok: resp?.ok, provider: resp?.provider, error: resp?.error, hasUrl: !!resp?.audioUrl }));
     if (resp?.ok && resp.audioUrl) return resp.audioUrl;
   } catch (e) {
-    console.warn("[ClaudeFM] requestTtsAudioUrl error:", e);
+    console.warn("[CompanionRadio] requestTtsAudioUrl error:", e);
   }
   return "";
 }
@@ -412,21 +417,23 @@ async function patchPreferences(patch) {
 }
 
 function setAvatarUI(avatarDataUrl) {
-  const src = avatarDataUrl ? String(avatarDataUrl) : "";
-  if (src) {
-    elAvatarImg.src = src;
-    elAvatarImg.style.display = "block";
-    elAvatarFallback.style.display = "none";
-  } else {
-    elAvatarImg.removeAttribute("src");
-    elAvatarImg.style.display = "none";
-    elAvatarFallback.style.display = "grid";
-  }
+  const src = avatarDataUrl ? String(avatarDataUrl) : DEFAULT_DJ_AVATAR_URL;
+  elAvatarImg.onerror = () => {
+    if (elAvatarImg.dataset.avatarFallbackApplied === "1") return;
+    elAvatarImg.dataset.avatarFallbackApplied = "1";
+    elAvatarImg.src = DEFAULT_DJ_AVATAR_URL;
+  };
+  elAvatarImg.onload = () => {
+    elAvatarImg.dataset.avatarFallbackApplied = "0";
+  };
+  elAvatarImg.src = src;
+  elAvatarImg.style.display = "block";
+  elAvatarFallback.style.display = "none";
 }
 
 function setDjNameUI(name) {
-  const raw = name && String(name).trim() ? String(name).trim() : "Claudefm";
-  djName = Array.from(raw).slice(0, 8).join("") || "Claudefm";
+  const raw = name && String(name).trim() ? String(name).trim() : "陪伴电台";
+  djName = Array.from(raw).slice(0, 8).join("") || "陪伴电台";
   elDjNameText.textContent = djName;
 }
 
@@ -603,21 +610,24 @@ function clearPendingAssistant() {
   if (!podcastActive) setStatus("idle");
 }
 
-function startPendingAssistant() {
+function startPendingAssistant(copy = null) {
   clearPendingAssistant();
   setStatus("busy", __t("DJ 思考中…"));
   const token = ++pendingAssistantToken;
-  pendingAssistantEl = appendMessageDom("assistant", __t("正在思考…"));
+  const initialText = copy?.initial || __t("正在思考…");
+  const waitingText = copy?.waiting || __t("还在生成回复…");
+  const slowText = copy?.slow || __t("回复有点慢，可能在排队/Host 忙，请稍等…");
+  pendingAssistantEl = appendMessageDom("assistant", initialText);
   pendingAssistantEl.classList.add("pending");
   pendingAssistantTimerA = setTimeout(() => {
     if (token !== pendingAssistantToken) return;
     if (!pendingAssistantEl || !pendingAssistantEl.isConnected) return;
-    pendingAssistantEl.textContent = __t("还在生成回复…");
+    pendingAssistantEl.textContent = waitingText;
   }, 12000);
   pendingAssistantTimerB = setTimeout(() => {
     if (token !== pendingAssistantToken) return;
     if (!pendingAssistantEl || !pendingAssistantEl.isConnected) return;
-    pendingAssistantEl.textContent = __t("回复有点慢，可能在排队/Host 忙，请稍等…");
+    pendingAssistantEl.textContent = slowText;
   }, 25000);
   pendingAssistantTimerC = setTimeout(() => {
     if (token !== pendingAssistantToken) return;
@@ -676,11 +686,13 @@ function showRecommendPush(tracks, defaultSegue) {
   if (!list.length) return;
 
   const pushQueue = async (segueText) => {
+    const playToken = ++recommendationPlayToken;
     segueSpokenInQueue = 0;
     const next = [];
     const text = String(segueText || "").trim();
     let ttsAudioUrl = "";
     if (text) ttsAudioUrl = await requestTtsAudioUrl(text);
+    if (playToken !== recommendationPlayToken) return;
     if (text) next.push(buildSegueItem(text, ttsAudioUrl));
     next.push(
       ...list.map((t) => ({
@@ -1016,6 +1028,7 @@ async function startNewSession() {
     if (typeof window.removeStartPlayCard === "function") window.removeStartPlayCard();
   } catch {}
 
+  recommendationPlayToken += 1;
   await sendPlayerCommand("player.reset");
   setHint("");
 
@@ -1026,9 +1039,16 @@ async function startNewSession() {
   if (segueHighlightTimer) { clearInterval(segueHighlightTimer); segueHighlightTimer = null; }
   lastSegueText = "";
   sessionMessages = [];
+  pendingWelcomeResult = null;
   await clearSavedSession();
 
-  // 通知 background 重置推荐状态（不触发自动推荐）
+  startPendingAssistant({
+    initial: __t("正在为你规划今天的歌单…"),
+    waiting: __t("找到一批候选，正在挑最贴的几首…"),
+    slow: __t("还在确认可播放的歌曲，请稍等…"),
+  });
+
+  // 通知 background 重置推荐状态并生成新一轮开场推荐
   try { port.postMessage({ type: "resetSession" }); } catch {}
 }
 
@@ -1112,6 +1132,7 @@ function openSettingsPanel() {
   refreshOverlayTransientUiState();
   refreshSettingsDjNameUI();
   applyProviderVisibility();
+  void loadTtsVoiceSetting();
   // DJ avatar preview
   if (elSettingsDjAvatarImg) {
     const djSrc = elAvatarImg && elAvatarImg.style.display !== "none" ? elAvatarImg.src : "";
@@ -1138,6 +1159,21 @@ function openSettingsPanel() {
       if (elSettingsUserAvatarFallback) elSettingsUserAvatarFallback.style.display = "grid";
     }
   }
+}
+
+async function loadTtsVoiceSetting() {
+  if (!elSettingsTtsVoiceSelect) return;
+  let voice = "";
+  try {
+    const resp = await chrome.runtime.sendMessage({ type: "getTtsVoice" });
+    if (resp?.ok && resp.voice) voice = String(resp.voice);
+  } catch {}
+  if (!voice) {
+    const prefs = await getPreferences();
+    voice = String(prefs.ttsVoiceId || "");
+  }
+  const options = Array.from(elSettingsTtsVoiceSelect.options).map((opt) => opt.value);
+  if (voice && options.includes(voice)) elSettingsTtsVoiceSelect.value = voice;
 }
 
 function closeSettingsPanel() {
@@ -2060,18 +2096,21 @@ async function cropAvatar(file) {
 }
 
 async function playAt(index) {
+  recommendationPlayToken += 1;
   await sendPlayerCommand("player.playAt", { index });
 }
 
 async function playNext() {
+  recommendationPlayToken += 1;
   await sendPlayerCommand("player.next");
 }
 
 async function playPrev() {
+  recommendationPlayToken += 1;
   await sendPlayerCommand("player.prev");
 }
 
-async function handleAssistantResult(result) {
+async function handleAssistantResult(result, options = {}) {
   if (typeof result === "string") {
     const text = result.trim();
     if (text) appendMessage("assistant", text);
@@ -2109,17 +2148,19 @@ async function handleAssistantResult(result) {
       setHint(__t("播客正在播放，推荐已记录"));
       return;
     }
-  if (autoRecommendPlay && welcomeSessionReady) {
+    if (autoRecommendPlay && welcomeSessionReady) {
+      const playToken = ++recommendationPlayToken;
       setHint(__t("已推荐 {0} 首歌曲，正在开始播放", {0: result.play.length}));
       segueSpokenInQueue = 0;
       const nextItems = [];
       let ttsAudioUrl = "";
-    if (segueText) {
-      ttsAudioUrl = await Promise.race([
-        requestTtsAudioUrl(segueText),
-        new Promise((resolve) => setTimeout(() => resolve(""), 12000)),
-      ]);
-    }
+      if (segueText) {
+        ttsAudioUrl = await Promise.race([
+          requestTtsAudioUrl(segueText),
+          new Promise((resolve) => setTimeout(() => resolve(""), 12000)),
+        ]);
+      }
+      if (playToken !== recommendationPlayToken) return;
       if (segueText) {
         nextItems.push(buildSegueItem(segueText, ttsAudioUrl));
         segueSpokenInQueue += 1;
@@ -2131,7 +2172,7 @@ async function handleAssistantResult(result) {
           provider: t?.provider || "pending",
         }))
       );
-      console.log("[ClaudeFM] replaceQueueAndPlay:", nextItems.length, "items, first:", nextItems[0]?.kind, "ttsUrl:", nextItems[0]?.ttsAudioUrl || "(empty)");
+      console.log("[CompanionRadio] replaceQueueAndPlay:", nextItems.length, "items, first:", nextItems[0]?.kind, "ttsUrl:", nextItems[0]?.ttsAudioUrl || "(empty)");
       await sendPlayerCommand("player.replaceQueueAndPlay", { queue: nextItems, startIndex: 0 });
     } else {
       showRecommendPush(result.play, result.segue);
@@ -2176,8 +2217,11 @@ port.onMessage.addListener(async (msg) => {
   }
   if (msg.type === "chatResult") {
     clearPendingAssistant();
-    if (msg.welcome && !welcomeSessionReady) return;
-    await handleAssistantResult(msg.result);
+    if (msg.welcome && !welcomeSessionReady) {
+      pendingWelcomeResult = msg.result;
+      return;
+    }
+    await handleAssistantResult(msg.result, { welcome: Boolean(msg.welcome) });
     if (elSoulPanel && !elSoulPanel.hidden) {
       try {
         await refreshSoulFromFile();
@@ -2190,6 +2234,11 @@ port.onMessage.addListener(async (msg) => {
     // Skip result.say — greeting was already shown in the initial chatResult
     const result = msg.result;
     if (result && typeof result === "object") {
+      const hasTracks = Array.isArray(result.play) && result.play.length > 0;
+      if (!hasTracks && result.say) {
+        appendMessage("assistant", String(result.say));
+        return;
+      }
       const segueText = result.segue ? String(result.segue).trim() : "";
       if (segueText) appendSegueMessage(segueText);
       const playListMessage = buildPlayListMessage(result.play);
@@ -2549,7 +2598,7 @@ async function triggerPodcastFromUrl(url) {
   setHint(__t("正在抓取网页内容…"));
   try {
     const resp = await chrome.runtime.sendMessage({ type: "docToPodcast", text: url });
-    console.log("[ClaudeFM] docToPodcast response:", resp);
+    console.log("[CompanionRadio] docToPodcast response:", resp);
     if (!resp?.ok) {
       const errText = resp?.error || __t("未知错误");
       setHint(__t("播客生成失败：{0}", {0: errText}));
@@ -2560,7 +2609,7 @@ async function triggerPodcastFromUrl(url) {
     }
     // On success, docToPodcastResult broadcast will handle completion
   } catch (e) {
-    console.error("[ClaudeFM] docToPodcast sendMessage error:", e);
+    console.error("[CompanionRadio] docToPodcast sendMessage error:", e);
     setHint(__t("播客生成失败：{0}", {0: e?.message || String(e)}));
     setStatus("error", __t("播客生成失败"));
     if (podcastTimeoutTimer) { clearTimeout(podcastTimeoutTimer); podcastTimeoutTimer = null; }
@@ -2769,6 +2818,28 @@ if (elSettingsUserAvatarUpload && elSettingsUserAvatarFile) {
   });
 }
 
+// TTS voice
+if (elSettingsTtsVoiceSelect) {
+  elSettingsTtsVoiceSelect.addEventListener("change", async () => {
+    const voiceId = String(elSettingsTtsVoiceSelect.value || "").trim();
+    if (!voiceId) return;
+    setSettingsStatus(__t("正在切换音色…"));
+    try {
+      const resp = await chrome.runtime.sendMessage({ type: "setTtsVoice", voiceId });
+      if (resp?.ok) {
+        await patchPreferences({ ttsVoiceId: voiceId });
+        setSettingsStatus(__t("已切换播报音色：{0}", {0: resp.voice || voiceId}));
+      } else {
+        const prefs = await getPreferences();
+        elSettingsTtsVoiceSelect.value = prefs.ttsVoiceId || "冰糖";
+        setSettingsStatus(resp?.error ? __t("音色切换失败：{0}", {0: resp.error}) : __t("音色切换失败"));
+      }
+    } catch {
+      setSettingsStatus(__t("音色切换失败"));
+    }
+  });
+}
+
 // DJ avatar (settings)
 if (elSettingsDjAvatarUpload && elSettingsDjAvatarFile) {
   elSettingsDjAvatarUpload.addEventListener("click", () => elSettingsDjAvatarFile.click());
@@ -2818,10 +2889,10 @@ safePost({ type: "ready", lang: __lang });
   void maybeRunOnboarding();
   const prefs = await getPreferences();
   await loadTrackVotes();
-  setDjNameUI(prefs.djName || "Claudefm");
-  setAvatarUI(prefs.avatarDataUrl || "");
+  setDjNameUI(prefs.djName || "陪伴电台");
+  setAvatarUI(prefs.avatarDataUrl || DEFAULT_DJ_AVATAR_URL);
   userNickname = prefs.userNickname || "";
-  userAvatarDataUrl = prefs.userAvatarDataUrl || "";
+  userAvatarDataUrl = prefs.userAvatarDataUrl || DEFAULT_USER_AVATAR_URL;
   if (elSettingsUserNicknameInput) elSettingsUserNicknameInput.value = userNickname;
   if (elSettingsUserAvatarImg && userAvatarDataUrl) {
     elSettingsUserAvatarImg.src = userAvatarDataUrl;
@@ -2850,6 +2921,11 @@ safePost({ type: "ready", lang: __lang });
   }
   await requestPlayerState();
   setStatus("idle");
+  if (pendingWelcomeResult) {
+    const result = pendingWelcomeResult;
+    pendingWelcomeResult = null;
+    void handleAssistantResult(result, { welcome: true });
+  }
 
   window.addEventListener("pagehide", () => {
     if (keepSessionOnClose) void saveSessionNow();

@@ -190,3 +190,78 @@ test("discards a model suggestion without a MusicDL match instead of queueing it
   assert.equal(failures.length, 1);
   assert.equal(failures[0].classification, "no-track");
 });
+
+test("verifies candidates with bounded concurrency and preserves suggestion order", async () => {
+  let activeSearches = 0;
+  let maxActiveSearches = 0;
+  const fetchImpl = async (url) => {
+    if (url.includes("/search")) {
+      activeSearches += 1;
+      maxActiveSearches = Math.max(maxActiveSearches, activeSearches);
+      const keyword = new URL(url).searchParams.get("keyword") || "";
+      const [name, artist] = keyword.split(" ");
+      await new Promise((resolve) => setTimeout(resolve, 15 - Number(name.slice(1)) * 2));
+      activeSearches -= 1;
+      return jsonResponse({
+        ok: true,
+        results: [musicdlSong({ song_name: name, singers: artist })],
+      });
+    }
+    if (url.includes("/audio/proxy")) {
+      return proxyResponse(206, {
+        "content-type": "audio/flac",
+        "content-range": "bytes 0-31/8000000",
+      });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  };
+
+  const suggestions = Array.from({ length: 6 }, (_, index) => ({
+    name: `S${index}`,
+    artist: `A${index}`,
+  }));
+  const { verified, failures } = await verifyMusicdlCandidates(suggestions, {
+    musicdlApiBase: BASE,
+    fetchImpl,
+  });
+
+  assert.equal(failures.length, 0);
+  assert.deepEqual(
+    verified.map((track) => track.name),
+    ["S0", "S1", "S2", "S3", "S4", "S5"]
+  );
+  assert.ok(maxActiveSearches > 1);
+  assert.ok(maxActiveSearches <= 3);
+});
+
+test("rejects a same-artist result with a different song title", async () => {
+  const fetchImpl = fetchFor([
+    musicdlSong({
+      song_name: "You Don't Know Me",
+      singers: "Madeleine Peyroux",
+    }),
+  ]);
+  const { verified, failures } = await verifyMusicdlCandidates(
+    [{ name: "You and Me", artist: "Madeleine Peyroux" }],
+    { musicdlApiBase: BASE, fetchImpl }
+  );
+
+  assert.equal(verified.length, 0);
+  assert.equal(failures[0].classification, "no-track");
+});
+
+test("rejects a matching cover by a different artist", async () => {
+  const fetchImpl = fetchFor([
+    musicdlSong({
+      song_name: "Jardin D'hiver",
+      singers: "Luz Casal",
+    }),
+  ]);
+  const { verified, failures } = await verifyMusicdlCandidates(
+    [{ name: "Jardin d'hiver", artist: "Stacey Kent" }],
+    { musicdlApiBase: BASE, fetchImpl }
+  );
+
+  assert.equal(verified.length, 0);
+  assert.equal(failures[0].classification, "no-track");
+});

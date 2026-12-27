@@ -1,6 +1,8 @@
 import json
 import os
+import queue
 import threading
+import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -14,7 +16,16 @@ DEFAULT_SOURCES = [
 ]
 
 _client = None
+_client_created_at = 0.0
 _client_lock = threading.Lock()
+_client_ttl_seconds = max(
+    60,
+    int(os.environ.get("MUSICDL_CLIENT_TTL_SECONDS", "900")),
+)
+_search_timeout_seconds = max(
+    5.0,
+    float(os.environ.get("MUSICDL_SEARCH_TIMEOUT_SECONDS", "20")),
+)
 
 
 def _configured_sources():
@@ -36,12 +47,12 @@ def _search_size():
 
 
 def _client_for_sources(sources):
-    global _client
+    global _client, _client_created_at
     requested = [source for source in sources if source in DEFAULT_SOURCES]
     if not requested:
         requested = DEFAULT_SOURCES
     with _client_lock:
-        if _client is None:
+        if _client is None or time.monotonic() - _client_created_at > _client_ttl_seconds:
             config = {
                 source: {
                     "search_size_per_source": _search_size(),
@@ -54,7 +65,16 @@ def _client_for_sources(sources):
                 init_music_clients_cfg=config,
                 clients_threadings={source: 1 for source in requested},
             )
+            _client_created_at = time.monotonic()
         return _client
+
+
+def _invalidate_client(client):
+    global _client, _client_created_at
+    with _client_lock:
+        if _client is client:
+            _client = None
+            _client_created_at = 0.0
 
 
 def _song_info_to_dict(item):
@@ -82,18 +102,105 @@ def _song_info_to_dict(item):
     }
 
 
+def _songs_from_results(source_results):
+    songs = []
+    for item in source_results or []:
+        song = _song_info_to_dict(item)
+        if song.get("song_name") and song.get("singers") and song.get("streamUrl"):
+            songs.append(song)
+    return songs
+
+
+def _normalize_match_text(value):
+    return "".join(
+        ch
+        for ch in str(value or "").strip().lower()
+        if ch.isalnum()
+    )
+
+
+def _has_confident_match(keyword, songs):
+    normalized_keyword = _normalize_match_text(keyword)
+    if not normalized_keyword:
+        return False
+    for song in songs:
+        name = _normalize_match_text(song.get("song_name"))
+        singers = _normalize_match_text(song.get("singers"))
+        if len(name) < 2 or name not in normalized_keyword:
+            continue
+        if not singers or singers == name or singers not in normalized_keyword:
+            continue
+        return True
+    return False
+
+
+def _search_songs_once(client, sources, keyword):
+    completions = queue.Queue()
+
+    def run_source(source):
+        results = []
+        try:
+            results = client.music_clients[source].search(
+                keyword=keyword,
+                num_threadings=1,
+            )
+        except Exception as error:
+            print(f"[MusicDL] {source} search failed: {error}", flush=True)
+        completions.put(results)
+
+    for source in sources:
+        threading.Thread(
+            target=run_source,
+            args=(source,),
+            daemon=True,
+        ).start()
+
+    deadline = time.monotonic() + _search_timeout_seconds
+    pending = len(sources)
+    collected = []
+    seen = set()
+    while pending > 0:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            results = completions.get(timeout=remaining)
+        except queue.Empty:
+            break
+        pending -= 1
+        songs = _songs_from_results(results)
+        for song in songs:
+            key = (
+                str(song.get("source") or ""),
+                str(song.get("song_name") or ""),
+                str(song.get("singers") or ""),
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            collected.append(song)
+        if _has_confident_match(keyword, collected):
+            return collected
+    return collected
+
+
 def search_tracks(keyword):
     keyword = str(keyword or "").strip()
     if not keyword:
         return {"ok": False, "error": "missing keyword", "results": []}
     try:
-        results = _client_for_sources(_configured_sources()).search(keyword=keyword)
-        songs = []
-        for source_results in results.values():
-            for item in source_results or []:
-                song = _song_info_to_dict(item)
-                if song.get("song_name") and song.get("singers") and song.get("streamUrl"):
-                    songs.append(song)
+        sources = _configured_sources()
+        client = _client_for_sources(sources)
+        started_at = time.monotonic()
+        songs = _search_songs_once(client, sources, keyword)
+        elapsed = time.monotonic() - started_at
+        if not songs and elapsed < 2.0:
+            _invalidate_client(client)
+            songs = _search_songs_once(
+                _client_for_sources(sources),
+                sources,
+                keyword,
+            )
         return {"ok": True, "results": songs}
     except Exception as error:
         return {"ok": False, "error": str(error), "results": []}
@@ -135,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
         if not target.startswith(("http://", "https://")):
             self._send_json({"ok": False, "error": "invalid audio url"}, 400)
             return
-        request_headers = {"User-Agent": "ClaudefmMusicDL/1.0"}
+        request_headers = {"User-Agent": "CompanionRadioMusicDL/1.0"}
         range_header = self.headers.get("Range")
         if range_header:
             request_headers["Range"] = range_header

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Claudiofm</title>
+    <title>陪伴电台</title>
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
@@ -19,7 +19,7 @@
             <div class="brandText">
               <div class="titleRow">
                 <div class="djDisplay" id="djDisplay">
-                  <span class="djName" id="djNameText">Claudio</span>
+                  <span class="djName" id="djNameText">陪伴电台</span>
                 </div>
               </div>
               <div class="statusRow" id="statusRow">
@@ -272,6 +272,22 @@
               </label>
             </div>
           </div>
+            <div class="settingsDivider"></div>
+            <div class="settingsSectionTitle" data-i18n="语音播报">语音播报</div>
+            <div class="settingsRow">
+              <div class="settingsLabel" data-i18n="播报音色">播报音色</div>
+              <select class="settingsSelect" id="settingsTtsVoiceSelect">
+                <option value="冰糖" data-i18n="冰糖（女声 · 中文）">冰糖（女声 · 中文）</option>
+                <option value="茉莉" data-i18n="茉莉（女声 · 中文）">茉莉（女声 · 中文）</option>
+                <option value="苏打" data-i18n="苏打（男声 · 中文）">苏打（男声 · 中文）</option>
+                <option value="白桦" data-i18n="白桦（男声 · 中文）">白桦（男声 · 中文）</option>
+                <option value="Mia" data-i18n="Mia（女声 · 英文）">Mia（女声 · 英文）</option>
+                <option value="Chloe" data-i18n="Chloe（女声 · 英文）">Chloe（女声 · 英文）</option>
+                <option value="Milo" data-i18n="Milo（男声 · 英文）">Milo（男声 · 英文）</option>
+                <option value="Dean" data-i18n="Dean（男声 · 英文）">Dean（男声 · 英文）</option>
+              </select>
+            </div>
+            <div class="settingsHint" id="settingsTtsVoiceHint" data-i18n="音色由 MiMo TTS 提供，切换后新的推荐语和播客将使用新音色。">音色由 MiMo TTS 提供，切换后新的推荐语和播客将使用新音色。</div>
             <div class="settingsDivider"></div>
             <div class="settingsSectionTitle" data-i18n="音源设置">音源设置</div>
             <div class="settingsRow">

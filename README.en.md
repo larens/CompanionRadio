@@ -1,17 +1,18 @@
-# Claudefm Music Assistant
+# Companion Radio
 
 English · [中文](./README.md)
 
-Claudefm is a Chromium Side Panel extension that turns DJ chat, playlist recommendations, and autoplay into a local-first music assistant.
+Companion Radio is a local-first Chromium Side Panel music companion that turns AI chat, playlist recommendations, TTS voice, and autoplay into a personal radio buddy that understands your taste.
 
 - Chat and recommendations via Native Messaging to a local AI tool (Claude Code, Codex, OpenCode, WorkBuddy, etc.)
 - Local data stored by the host on disk; extension state in `chrome.storage.local`
 - Music playback via a local MusicDL search and full-audio proxy service
+- Default avatars: built-in DJ and user avatars, replaceable in settings with your own uploaded avatar files
 
-<img src="https://github.com/larens/Claudefm/blob/main/docs/superpowers/specs/demo.png?raw=true" alt="Demo">
+<img src="https://github.com/larens/CompanionRadio/blob/main/docs/superpowers/specs/demo.png?raw=true" alt="Demo">
 
 
-> **If this project helps you, please give it a ⭐ Star:** https://github.com/larens/Claudefm
+> **If this project helps you, please give it a ⭐ Star:** https://github.com/larens/CompanionRadio
 >
 > Stars help more people discover the project and make it easier for you to find updates later.
 
@@ -22,10 +23,10 @@ Requirements: the tool must be able to run local terminal commands and read/writ
 Copy the entire block below into WorkBuddy, Claude Code, Codex, or another agent that can operate your computer:
 
 ```text
-You are my local installation assistant. Install and initialize Claudefm on this computer. Do not delete my files or change unrelated settings. Ask for my approval before installing system dependencies.
+You are my local installation assistant. Install and initialize Companion Radio on this computer. Do not delete my files or change unrelated settings. Ask for my approval before installing system dependencies.
 
-Repository: https://github.com/larens/Claudefm.git
-Target directory: ~/Claudefm (%USERPROFILE%\Claudefm on Windows). If it exists, run git pull first; otherwise git clone it.
+Repository: https://github.com/larens/CompanionRadio.git
+Target directory: ~/CompanionRadio (%USERPROFILE%\CompanionRadio on Windows). If it exists, run git pull first; otherwise git clone it.
 
 Do this in order:
 1. Check node -v and require >= 18. If Node.js is missing, tell me the install command for my OS and wait for my approval.
@@ -41,7 +42,7 @@ Do this in order:
      4) Select <absolute extension directory>
 5. Verify:
    - Run curl -sS http://127.0.0.1:3001/health. It should return {"ok":true,"service":"musicdl","port":3001}
-   - Click the Claudefm icon in the browser toolbar to open the Side Panel. The first-run Quick Start guide should show Host connected and MusicDL running.
+   - Click the Companion Radio icon in the browser toolbar to open the Side Panel. The first-run Quick Start guide should show Host connected and MusicDL running.
    - If it shows not connected, fully quit the browser and reopen it.
 6. Check OpenCode first: run opencode --version. Version >= 1.18 can use the free opencode/big-pickle model without signing in; if it is older, ask me to run opencode upgrade. If OpenCode is absent, check claude --version, codex --version, and the CodeBuddy CLI bundled with WorkBuddy. Do not log in or change my account; if none are available, only give me the available installation options and their impact, then wait for my approval.
 7. Finally summarize: commands run, repository directory, extension ID, Host/MusicDL verification results, available local AI tools, and anything I still need to do manually.
@@ -98,7 +99,7 @@ OpenCode free models share a public quota. If the quota is exhausted, retry late
 
 ```text
 ┌──────────────┐      Native Messaging      ┌─────────────────────────────┐
-│ Side Panel UI│  ────────────────────────▶ │ Claudefm Host              │
+│ Side Panel UI│  ────────────────────────▶ │ Companion Radio Host       │
 │ extension/   │                            │ host.cjs / host.py         │
 └──────┬───────┘                            └───────────┬────────────────┘
        │                                               │
@@ -111,7 +112,7 @@ OpenCode free models share a public quota. If the quota is exhausted, retry late
            │
            │ Fetch (MusicDL search + audio proxy)
            ▼
-      http://localhost:3001/*             Claudefm data dir
+      http://localhost:3001/*             Companion Radio data dir
       services/musicdl/                 (musicdl_server.py)
       (MusicDL)
 
@@ -205,9 +206,9 @@ DJ recommendation speech requires a TTS service. Configure MiMo TTS to enable vo
 
 Create `tts-config.json` in your local data directory:
 
-- macOS: `~/Documents/Claudefm/tts-config.json`
-- Linux: `~/.local/share/Claudefm/tts-config.json`
-- Windows: `%APPDATA%\Claudefm\tts-config.json`
+- macOS: `~/Documents/CompanionRadio/tts-config.json`
+- Linux: `~/.local/share/CompanionRadio/tts-config.json`
+- Windows: `%APPDATA%\CompanionRadio\tts-config.json`
 
 ```json
 {
@@ -222,7 +223,7 @@ Only `api_key` is required; all other fields use sensible defaults. Restart the 
 
 ### 5. Open The Side Panel
 
-Click the extension icon and open Side Panel → Claudefm.
+Click the extension icon and open Side Panel → Companion Radio.
 
 ## Settings
 
@@ -255,7 +256,7 @@ DJ segue text is converted to speech via TTS (Text-to-Speech). The host retrieve
   "api_key": "your-api-key-here",
   "endpoint": "https://api.xiaomimimo.com/v1/chat/completions",
   "model": "mimo-v2.5-tts",
-  "voice": "Milo",
+  "voice": "冰糖",
   "style": "Voice style prompt"
 }
 ```
@@ -266,12 +267,14 @@ DJ segue text is converted to speech via TTS (Text-to-Speech). The host retrieve
 | `api_key` | MiMo API key (required) | — |
 | `endpoint` | API URL | `https://api.xiaomimimo.com/v1/chat/completions` |
 | `model` | Model name | `mimo-v2.5-tts` |
-| `voice` | Voice name | `Milo` |
+| `voice` | Voice name | `冰糖` |
 | `style` | Voice style prompt | empty |
+
+Switch voices in the side panel under Settings → Voice → Voice. Supported voices: 冰糖, 茉莉, 苏打, 白桦, Mia, Chloe, Milo, Dean. You can also edit `voice` in `tts-config.json` manually.
 
 ### Audio Cache
 
-Generated TTS audio is automatically cached in `cache/tts/` with SHA-1 hashed filenames. Identical text will not re-trigger an API request. On startup the host lazily boots a local HTTP server (`127.0.0.1:<random port>`) to serve cached audio to the extension, bypassing Native Messaging message size limits.
+Generated TTS audio is automatically cached in `cache/tts/` with SHA-1 hashed filenames that include both voice and text, so switching voices never reuses audio cached for the old voice. Identical voice and text will not re-trigger an API request. On startup the host lazily boots a local HTTP server (`127.0.0.1:<random port>`) to serve cached audio to the extension, bypassing Native Messaging message size limits.
 
 ## Advanced Install Options
 
@@ -295,7 +298,7 @@ Minimal config:
 
 ```json
 {
-  "dataDir": "/absolute/path/to/Claudefm-data"
+  "dataDir": "/absolute/path/to/CompanionRadio-data"
 }
 ```
 
@@ -304,16 +307,16 @@ Full config:
 ```json
 {
   "extensionId": "abcdefghijklmnopabcdefghijklmnop",
-  "dataDir": "/absolute/path/to/Claudefm-data",
-  "hostAbsolutePath": "/absolute/path/to/claudefm-host.sh"
+  "dataDir": "/absolute/path/to/CompanionRadio-data",
+  "hostAbsolutePath": "/absolute/path/to/companion-radio-host.sh"
 }
 ```
 
 ## Default Local Data Directories
 
-- macOS: `~/Documents/Claudefm`
-- Linux: `${XDG_DATA_HOME:-~/.local/share}/Claudefm`
-- Windows: `%APPDATA%\Claudefm`
+- macOS: `~/Documents/CompanionRadio`
+- Linux: `${XDG_DATA_HOME:-~/.local/share}/CompanionRadio`
+- Windows: `%APPDATA%\CompanionRadio`
 
 Typical contents:
 
@@ -326,19 +329,19 @@ Typical contents:
 ### macOS
 
 - Config file: `host/install-macos.json`
-- Log file: `~/Library/Logs/ClaudefmHost.log`
+- Log file: `~/Library/Logs/CompanionRadioHost.log`
 - Native Messaging manifests: under Chromium browser `Library/Application Support/.../NativeMessagingHosts`
 
 ### Linux
 
 - Config file: `host/install-linux.json`
-- Log file: `${XDG_STATE_HOME:-~/.local/state}/Claudefm/ClaudefmHost.log`
+- Log file: `${XDG_STATE_HOME:-~/.local/state}/CompanionRadio/CompanionRadioHost.log`
 - Native Messaging manifests: under browser-specific `~/.config/.../NativeMessagingHosts`
 
 ### Windows
 
 - Config file: `host/install-windows.json`
-- Log file: `%TEMP%\ClaudefmHost.log`
+- Log file: `%TEMP%\CompanionRadioHost.log`
 - Native Messaging registration: installer writes current-user registry keys under `HKCU\Software\...\NativeMessagingHosts`
 
 ## Troubleshooting
@@ -358,14 +361,14 @@ Typical contents:
 - Songs won't play (music source issue)
 - Run `./services/musicdl/start.sh` to start MusicDL at `http://localhost:3001`
 - If musicdl is missing, run `python3 -m venv .venv && .venv/bin/pip install musicdl`, or set `MUSICDL_PYTHON`
-- If auto-start fails, check `~/Library/Logs/ClaudefmMusicDL.log` on macOS, or re-run `node host/install.mjs --with-musicdl`
+- If auto-start fails, check `~/Library/Logs/CompanionRadioMusicDL.log` on macOS, or re-run `node host/install.mjs --with-musicdl`
 - Run `curl -sS http://127.0.0.1:3001/health` to confirm the service is healthy
 - Check "MusicDL Source URL" in settings
 - MusicDL only serves complete audio allowed by its sources; unavailable candidates are skipped
 
 - DJ recommendation speech has no sound
 - Confirm `api_key` is set in `tts-config.json`
-- Confirm the file is in the correct directory (macOS default: `~/Documents/Claudefm/tts-config.json`)
+- Confirm the file is in the correct directory (macOS default: `~/Documents/CompanionRadio/tts-config.json`)
 - Restart the browser to apply the configuration
 
 - Document-to-Podcast generation fails

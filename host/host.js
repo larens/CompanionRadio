@@ -40,24 +40,34 @@ function readInstallConfig() {
   return {};
 }
 
-function getDefaultClaudefmFolder(platform = os.platform()) {
+function getDefaultDataFolder(platform = os.platform(), folderName = "CompanionRadio") {
   const home = os.homedir();
-  if (platform === "darwin") return path.join(home, "Documents", "Claudefm");
+  if (platform === "darwin") return path.join(home, "Documents", folderName);
   if (platform === "win32") {
     const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
-    return path.join(appData, "Claudefm");
+    return path.join(appData, folderName);
   }
   const xdgDataHome = process.env.XDG_DATA_HOME || path.join(home, ".local", "share");
-  return path.join(xdgDataHome, "Claudefm");
+  return path.join(xdgDataHome, folderName);
+}
+
+function getDefaultClaudefmFolder(platform = os.platform()) {
+  return getDefaultDataFolder(platform, "CompanionRadio");
 }
 
 function getClaudefmFolder() {
-  const envDir = process.env.CLAUDEFM_DATA_DIR ? String(process.env.CLAUDEFM_DATA_DIR).trim() : "";
+  const envDir = String(
+    process.env.COMPANION_RADIO_DATA_DIR || process.env.CLAUDEFM_DATA_DIR || ""
+  ).trim();
   if (envDir && path.isAbsolute(envDir)) return envDir;
   const config = readInstallConfig();
   const configDir = config && config.dataDir ? String(config.dataDir).trim() : "";
   if (configDir && path.isAbsolute(configDir)) return configDir;
-  return getDefaultClaudefmFolder();
+  const preferred = getDefaultClaudefmFolder();
+  if (fs.existsSync(preferred)) return preferred;
+  const legacy = getDefaultDataFolder(os.platform(), "Claudefm");
+  if (fs.existsSync(legacy)) return legacy;
+  return preferred;
 }
 
 function getMusicFilePath() {
@@ -371,7 +381,7 @@ function ensureMusicFile(templatePath) {
 async function getLocationName(latitude, longitude) {
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(String(longitude))}`;
-    const data = await fetchJson(url, { headers: { "User-Agent": "Claudefm/0.0.1" } });
+    const data = await fetchJson(url, { headers: { "User-Agent": "CompanionRadio/0.0.1" } });
     const address = data && data.address ? data.address : null;
     if (address && typeof address === "object") {
       for (const key of ["city", "town", "village", "municipality", "county", "state"]) {
@@ -388,7 +398,7 @@ async function getLocationName(latitude, longitude) {
 async function getWeather(latitude, longitude) {
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(String(latitude))}&longitude=${encodeURIComponent(String(longitude))}&current_weather=true&timezone=auto`;
-    const data = await fetchJson(url, { headers: { "User-Agent": "Claudefm/0.0.1" } });
+    const data = await fetchJson(url, { headers: { "User-Agent": "CompanionRadio/0.0.1" } });
     const cw = data && data.current_weather ? data.current_weather : null;
     if (!cw || typeof cw !== "object") return null;
     return { temperature: cw.temperature, windspeed: cw.windspeed, weathercode: cw.weathercode };
@@ -583,7 +593,7 @@ function buildPrompt(input) {
   const force = Boolean(input.forceProfileRefresh);
 
   const instructions = [
-    "你是 Claudefm 的 DJ Claudio。回复必须是中文。",
+    "你是陪伴电台的 DJ。回复必须是中文。",
     "你的任务：根据用户消息、画像摘要、场景信息，给出电台式回应，并推荐 5-10 首适合当前场景的歌曲。",
     `当前音源来源偏好：${provider}。`,
     "必须输出 JSON，字段遵循给定 schema。",
@@ -657,8 +667,8 @@ readNativeMessageStream(async (msg) => {
   if (!msg || typeof msg !== "object") return;
   if (msg.type === "optimizeMemoryFile") {
     try {
-      const djRaw = msg.djName ? String(msg.djName) : "Claudefm";
-      const dj = djRaw.replace(/\r|\n/g, " ").trim().slice(0, 24) || "Claudefm";
+      const djRaw = msg.djName ? String(msg.djName) : "陪伴电台";
+      const dj = djRaw.replace(/\r|\n/g, " ").trim().slice(0, 24) || "陪伴电台";
       const summary = msg.profileSummary ? String(msg.profileSummary).trim() : "";
       const templatePath = resolveTemplatePath(msg.templatePath ? String(msg.templatePath) : "");
       if (!templatePath || !fs.existsSync(templatePath)) {
@@ -799,8 +809,8 @@ readNativeMessageStream(async (msg) => {
   if (msg.type === "welcome") {
     try {
       const schema = buildSchema();
-      const djRaw = msg.djName ? String(msg.djName) : "Claudefm";
-      const dj = djRaw.replace(/\r|\n/g, " ").trim().slice(0, 24) || "Claudefm";
+      const djRaw = msg.djName ? String(msg.djName) : "陪伴电台";
+      const dj = djRaw.replace(/\r|\n/g, " ").trim().slice(0, 24) || "陪伴电台";
       const provider = msg.provider || "musicdl";
       const profileSummary = msg.profileSummary ? String(msg.profileSummary) : "";
 
@@ -836,8 +846,8 @@ readNativeMessageStream(async (msg) => {
   }
   if (msg.type === "exportMemoryMd") {
     try {
-      const djRaw = msg.djName ? String(msg.djName) : "Claudefm";
-      const dj = djRaw.replace(/\r|\n/g, " ").trim().slice(0, 24) || "Claudefm";
+      const djRaw = msg.djName ? String(msg.djName) : "陪伴电台";
+      const dj = djRaw.replace(/\r|\n/g, " ").trim().slice(0, 24) || "陪伴电台";
       const summary = msg.profileSummary ? String(msg.profileSummary).trim() : "";
       const folder = getClaudefmFolder();
       const filePath = getMusicFilePath();
@@ -848,7 +858,7 @@ readNativeMessageStream(async (msg) => {
       const stamp = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
 
       const lines = [];
-      lines.push("# Claudefm Memory", "", `- DJ: ${dj}`, `- Exported: ${stamp}`, "", "## Profile Summary", "");
+      lines.push("# Companion Radio Memory", "", `- DJ: ${dj}`, `- Exported: ${stamp}`, "", "## Profile Summary", "");
       if (summary) {
         for (const line of summary.split("\n")) lines.push(`> ${line}`);
       } else {

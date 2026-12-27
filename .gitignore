@@ -6,5 +6,6 @@ __pycache__/
 host/runtime-config.json
 host/com.claudiofm.host.json
 host/com.claudefm.host.json
+host/com.companionradio.host.json
 tts-config.json
 services/ncm-api/node_modules

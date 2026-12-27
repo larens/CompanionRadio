@@ -11,7 +11,7 @@ import { buildMusicProfile } from "./music-profile.js";
 import { verifyMusicdlCandidates } from "./musicdl-candidate.js";
 import { buildRadioBatch } from "./radio-batch.js";
 
-const HOST_NAME = "com.claudefm.host";
+const HOST_NAME = "com.companionradio.host";
 const MEMORY_TEMPLATE_PATH = "";
 const PLAYBACK_FEEDBACK_KEY = "playbackFeedbackV1";
 const PLAYBACK_DIAGNOSTICS_KEY = "playbackDiagnosticsV1";
@@ -26,7 +26,8 @@ const CANDIDATE_CLASSIFICATIONS = new Set(["no-track", "no-url", "url-http"]);
 
 const ports = new Set();
 const pendingLocationResolvers = new Map();
-const MUSICDL_HEALTH_URL = "http://127.0.0.1:3001/search?keyword=claudefm";
+const ttsInFlight = new Map();
+const MUSICDL_HEALTH_URL = "http://127.0.0.1:3001/search?keyword=companion-radio";
 const MUSICDL_HEALTH_TIMEOUT_MS = 3000;
 let musicdlEnsurePromise = null;
 
@@ -81,7 +82,7 @@ async function ensureMusicdlBackend() {
 
     const response = await sendNative({ type: "startMusicdl", lang: currentLang });
     if (!response?.ok) {
-      console.warn("[ClaudeFM] MusicDL auto-start failed", response?.error || "unknown");
+      console.warn("[CompanionRadio] MusicDL auto-start failed", response?.error || "unknown");
       return false;
     }
     return true;
@@ -703,6 +704,79 @@ async function recordCandidateDiagnostics(failures) {
   });
 }
 
+function markNoPlayableRecommendation(result, message = "") {
+  if (!result || typeof result !== "object") return;
+  result.play = [];
+  result.segue = "";
+  result.confirmRecommend = false;
+  result.confirmQuestion = "";
+  if (message) result.say = message;
+}
+
+function buildDirectPicksCopy(play, { lang = currentLang, welcome = false, userNickname = "" } = {}) {
+  const tracks = (Array.isArray(play) ? play : [])
+    .filter((track) => track?.name && track?.artist)
+    .slice(0, 2);
+  if (!tracks.length) return "";
+  const isEn = lang === "en";
+  const nickname = String(userNickname || "").trim().slice(0, 16);
+  const pick = (track) => {
+    const reason = String(track.reason || "").trim().replace(/[。.!！?？;；]+$/g, "");
+    const fallback = isEn ? "it fits the mood right now" : "很贴合此刻的气氛";
+    return isEn
+      ? `${track.name} by ${track.artist}${reason ? ` — ${reason}` : ` — ${fallback}`}`
+      : `${track.name}（${track.artist}）${reason ? `——${reason}` : `——${fallback}`}`;
+  };
+  const picks = tracks.length >= 2
+    ? (isEn
+      ? `Start with ${pick(tracks[0])}. Then ${pick(tracks[1])}.`
+      : `先听${pick(tracks[0])}；接着是${pick(tracks[1])}。`)
+    : (isEn ? `Start with ${pick(tracks[0])}.` : `先从${pick(tracks[0])}开始。`);
+  if (!welcome) return picks;
+  const intro = isEn
+    ? `${nickname ? `Welcome back, ${nickname}.` : "Welcome to Companion Radio."} I'm your music companion. Think of this as a radio station: music keeps playing one track after another, and you can tell me anytime to change the mood.`
+    : `${nickname ? `${nickname}，欢迎回来。` : "欢迎来到陪伴电台，"}我是你的音乐搭子。接下来像听电台一样，音乐一首接一首继续播，想换风格随时告诉我。`;
+  const question = nickname
+    ? ""
+    : (isEn
+      ? "What should I call you? Or just listen first, no rush."
+      : "想让我怎么称呼你？也可以先听歌，不用急着回答。");
+  return [intro, picks, question].filter(Boolean).join("\n\n");
+}
+
+function buildHistoryFallbackCandidates(listText, limit = 8) {
+  const tracks = [];
+  const seen = new Set();
+  for (const rawLine of String(listText || "").split(/\r?\n/g)) {
+    const line = rawLine.trim();
+    if (!line.startsWith("-")) continue;
+    const match = line.match(/^-\s+(.+)\s+[-–—]\s+(.+)$/);
+    if (!match) continue;
+    const name = match[1].trim();
+    const artist = match[2].trim();
+    const key = normalizeVoteKey(name, artist);
+    if (!name || !artist || !key || seen.has(key)) continue;
+    seen.add(key);
+    tracks.push({ name, artist });
+  }
+  const recentKeys = new Set(
+    tracks.slice(0, 20).map((track) => normalizeVoteKey(track.name, track.artist))
+  );
+  return tracks
+    .filter((track) => !recentKeys.has(normalizeVoteKey(track.name, track.artist)))
+    .slice(0, Math.max(0, Number(limit) || 0));
+}
+
+async function loadHistoryFallbackCandidates(limit = 8) {
+  try {
+    const resp = await readListFile();
+    if (!resp?.ok) return [];
+    return buildHistoryFallbackCandidates(resp.content, limit);
+  } catch {
+    return [];
+  }
+}
+
 function cacheVerifiedCandidates(verified, prefs) {
   const list = Array.isArray(verified) ? verified : [];
   for (const candidate of list) {
@@ -742,7 +816,8 @@ async function onChat(text, options = {}) {
     type: "chat",
     text,
     lang: currentLang,
-    djName: prefs.djName ?? "Claudefm",
+    djName: prefs.djName ?? "陪伴电台",
+    userNickname: String(prefs.userNickname || "").trim(),
     provider: "musicdl",
     profileSummary: profileSummary ?? "",
     musicProfileV2,
@@ -772,7 +847,7 @@ async function onChat(text, options = {}) {
     const toolLabel = resp?.toolContext?.toolLabel || "本地 AI 工具";
     const isForbidden = resp?.error?.includes("forbidden") || resp?.error?.includes("Not allowed");
     // Log technical details to console for debugging
-    console.warn("[ClaudeFM] Host error:", {
+    console.warn("[CompanionRadio] Host error:", {
       extensionId,
       toolLabel,
       error: resp?.error,
@@ -795,7 +870,7 @@ async function onChat(text, options = {}) {
     try {
       void sendNative({
         type: "optimizeMemoryFile",
-        djName: prefs.djName ?? "Claudefm",
+        djName: prefs.djName ?? "陪伴电台",
         profileSummary: resp.profileSummary ?? profileSummary ?? "",
         templatePath: MEMORY_TEMPLATE_PATH,
       });
@@ -813,6 +888,8 @@ async function onChat(text, options = {}) {
         musicProfileV2,
         exploreRatio,
         retry: async () => {
+          const historyFallback = await loadHistoryFallbackCandidates(8);
+          if (historyFallback.length) return historyFallback;
           const retryResp = await Promise.race([
             sendNative(payload),
             new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: "timeout" }), 135000)),
@@ -821,23 +898,29 @@ async function onChat(text, options = {}) {
         },
       });
       if (!filtered.ok) {
-            if (filtered.error === "recommendation-filter-failed") {
-              resp.result.say = filtered.publicMessage;
-              resp.result.play = [];
-            } else {
-        resp.result.play = [];
-            }
+        if (filtered.error === "recommendation-filter-failed") {
+          markNoPlayableRecommendation(resp.result, filtered.publicMessage);
+        } else {
+          markNoPlayableRecommendation(
+            resp.result,
+            bgT("暂时没有找到可播放的音源，请稍后再试。", "No playable audio source was found. Please try again later.")
+          );
+        }
       } else if (!Array.isArray(filtered.play) || filtered.play.length === 0) {
-        resp.result.play = [];
+        markNoPlayableRecommendation(
+          resp.result,
+          bgT("暂时没有找到可播放的音源，请稍后再试。", "No playable audio source was found. Please try again later.")
+        );
       } else {
         const batch = buildRadioBatchForQueue(filtered.play, {
           musicProfileV2,
           feedback,
           exploreRatio,
         });
+        const generatedSegue = String(resp.result.segue || "").trim();
         resp.result.play = batch.play;
         resp.result.batchSummary = batch.batchSummary;
-        resp.result.segue = batch.segue;
+        if (!generatedSegue) resp.result.segue = batch.segue;
       }
     }
   } catch (error) {
@@ -860,7 +943,7 @@ async function onChat(text, options = {}) {
     try {
       await sendNative({
         type: "optimizeMemoryFile",
-        djName: prefs.djName ?? "Claudefm",
+        djName: prefs.djName ?? "陪伴电台",
         profileSummary: resp.profileSummary ?? profileSummary ?? "",
         templatePath: MEMORY_TEMPLATE_PATH,
       });
@@ -874,7 +957,7 @@ async function exportMemoryMd() {
   return await sendNative({
     type: "optimizeMemoryFile",
     lang: currentLang,
-    djName: prefs.djName ?? "Claudefm",
+    djName: prefs.djName ?? "陪伴电台",
     profileSummary: profileSummary ?? "",
     templatePath: MEMORY_TEMPLATE_PATH,
   });
@@ -998,7 +1081,7 @@ async function maybeWelcome(port) {
     });
     if (gen !== welcomeGeneration) return;
     if (!ensure?.ok) {
-      console.warn("[ClaudeFM] Init music.md failed:", ensure?.error);
+      console.warn("[CompanionRadio] Init music.md failed:", ensure?.error);
       broadcast({
         type: "chatResult",
         welcome: true,
@@ -1012,8 +1095,8 @@ async function maybeWelcome(port) {
         welcome: true,
         result: {
           say: bgT(
-            `已初始化 music.md（模板来自 ${MEMORY_TEMPLATE_PATH}）。你可以在本机 Claudefm 数据目录中找到它（macOS 默认 ~/Documents/Claudefm；Linux 默认 ~/.local/share/Claudefm；Windows 默认 %APPDATA%\\Claudefm）。`,
-            `Initialized music.md (template from ${MEMORY_TEMPLATE_PATH}). You can find it in your local Claudefm data directory (macOS: ~/Documents/Claudefm; Linux: ~/.local/share/Claudefm; Windows: %APPDATA%\\Claudefm).`
+            `已初始化 music.md（模板来自 ${MEMORY_TEMPLATE_PATH}）。你可以在本机陪伴电台数据目录中找到它（macOS 默认 ~/Documents/CompanionRadio；Linux 默认 ~/.local/share/CompanionRadio；Windows 默认 %APPDATA%\\CompanionRadio）。`,
+            `Initialized music.md (template from ${MEMORY_TEMPLATE_PATH}). You can find it in your local Companion Radio data directory (macOS: ~/Documents/CompanionRadio; Linux: ~/.local/share/CompanionRadio; Windows: %APPDATA%\\CompanionRadio).`
           ),
           play: [],
         },
@@ -1047,7 +1130,8 @@ async function maybeWelcome(port) {
     const payload = {
       type: "welcome",
       lang: currentLang,
-      djName: prefs.djName ?? "Claudefm",
+      djName: prefs.djName ?? "陪伴电台",
+      userNickname: String(prefs.userNickname || "").trim(),
       provider: "musicdl",
       profileSummary: profileSummary ?? "",
       musicProfileV2,
@@ -1076,7 +1160,7 @@ async function maybeWelcome(port) {
           void sendNative({
             type: "optimizeMemoryFile",
             lang: currentLang,
-            djName: prefs.djName ?? "Claudefm",
+            djName: prefs.djName ?? "陪伴电台",
             profileSummary: resp.profileSummary ?? profileSummary ?? "",
             templatePath: MEMORY_TEMPLATE_PATH,
           });
@@ -1086,35 +1170,64 @@ async function maybeWelcome(port) {
         if (resp.result && typeof resp.result === "object" && Array.isArray(resp.result.play)) {
           const radioPolicy = await getRadioPolicy();
           const exploreRatio = radioPolicy?.explorationRatio;
-          const filtered = await verifyAndFilterMusicdlPlay(resp.result.play, {
+          const welcomeSuggestions = Array.isArray(resp.result.play) ? resp.result.play : [];
+          const filtered = await verifyAndFilterMusicdlPlay(welcomeSuggestions, {
             prefs,
             votes,
             feedback,
             musicProfileV2,
             exploreRatio,
             retry: async () => {
+              const historyFallback = await loadHistoryFallbackCandidates(8);
+              if (historyFallback.length) return historyFallback;
               const retryResp = await sendNative(payload);
               return retryResp?.ok && Array.isArray(retryResp.result?.play) ? retryResp.result.play : [];
             },
           });
           if (!filtered.ok) {
             if (filtered.error === "recommendation-filter-failed") {
-              resp.result.say = filtered.publicMessage;
-              resp.result.play = [];
+              markNoPlayableRecommendation(resp.result, filtered.publicMessage);
             } else {
-              resp.result.play = [];
+              markNoPlayableRecommendation(
+                resp.result,
+                bgT("暂时没有找到可播放的音源，请稍后再试。", "No playable audio source was found. Please try again later.")
+              );
             }
           } else if (!Array.isArray(filtered.play) || filtered.play.length === 0) {
-            resp.result.play = [];
+            markNoPlayableRecommendation(
+              resp.result,
+              bgT("暂时没有找到可播放的音源，请稍后再试。", "No playable audio source was found. Please try again later.")
+            );
           } else {
             const batch = buildRadioBatchForQueue(filtered.play, {
               musicProfileV2,
               feedback,
               exploreRatio,
             });
-            resp.result.play = batch.play;
+            const suggestionOrder = new Map(
+              (Array.isArray(resp.result.play) ? resp.result.play : [])
+                .map((t, index) => [normalizeVoteKey(t?.name, t?.artist), index])
+            );
+            resp.result.play = filtered.play
+              .map((track, index) => {
+                const key = normalizeVoteKey(track?.name, track?.artist);
+                return {
+                  track,
+                  index,
+                  order: suggestionOrder.has(key)
+                    ? suggestionOrder.get(key)
+                    : Number.MAX_SAFE_INTEGER,
+                };
+              })
+              .sort((a, b) => a.order - b.order || a.index - b.index)
+              .map((entry) => entry.track)
+              .slice(0, 2);
             resp.result.batchSummary = batch.batchSummary;
-            resp.result.segue = batch.segue;
+            resp.result.segue = buildDirectPicksCopy(resp.result.play, {
+              lang: currentLang,
+              welcome: true,
+              userNickname: prefs.userNickname,
+            });
           }
         }
       } catch (error) {
@@ -1330,6 +1443,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         });
         return;
       }
+      if (msg.type === "getTtsVoice" || msg.type === "setTtsVoice") {
+        const res = await sendNative({
+          type: msg.type,
+          voiceId: msg.voiceId ? String(msg.voiceId) : "",
+          lang: currentLang,
+        });
+        sendResponse(res || { ok: false, error: bgT("Host 无响应", "Host not responding") });
+        return;
+      }
       if (msg.type === "player.getState") {
         try {
           const res = await sendOffscreenCommand("player.getState");
@@ -1401,7 +1523,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             recentCompletedTracks: feedbackTracks(feedback.recentCompletedTracks),
             recentSkippedTracks: feedbackTracks(feedback.recentSkippedTracks),
             feedbackSummary: feedback.feedbackSummary,
-            djName: prefs.djName ?? "Claudefm",
+            djName: prefs.djName ?? "陪伴电台",
+            userNickname: String(prefs.userNickname || "").trim(),
             provider: "musicdl",
             profileSummary: profileSummary ?? "",
             musicProfileV2,
@@ -1449,6 +1572,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
                 musicProfileV2,
                 exploreRatio,
                 retry: async () => {
+                  const historyFallback = await loadHistoryFallbackCandidates(8);
+                  if (historyFallback.length) return historyFallback;
                   const retryResp = await Promise.race([
                     sendNative(payload),
                     new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: "nextBatch timeout" }), NB_TIMEOUT)),
@@ -1468,9 +1593,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
                   });
                   return;
                 }
-                resp.result.play = [];
+                markNoPlayableRecommendation(
+                  resp.result,
+                  bgT("暂时没有找到可播放的音源，请稍后再试。", "No playable audio source was found. Please try again later.")
+                );
               } else if (!Array.isArray(filtered.play) || filtered.play.length === 0) {
-                resp.result.play = [];
+                markNoPlayableRecommendation(
+                  resp.result,
+                  bgT("暂时没有找到可播放的音源，请稍后再试。", "No playable audio source was found. Please try again later.")
+                );
               } else {
                 const batch = buildRadioBatchForQueue(filtered.play, {
                   musicProfileV2,
@@ -1480,7 +1611,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
                 });
                 resp.result.play = batch.play;
                 resp.result.batchSummary = batch.batchSummary;
-                resp.result.segue = batch.segue;
+                resp.result.segue = buildDirectPicksCopy(resp.result.play, {
+                  lang: currentLang,
+                  userNickname: prefs.userNickname,
+                });
               }
             }
           } catch (error) {
@@ -1582,7 +1716,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const res = await sendNative({
           type: "lyricInterlude",
           lang: currentLang,
-          djName: prefs.djName ?? "Claudefm",
+          djName: prefs.djName ?? "陪伴电台",
           profileSummary: profileSummary ?? "",
           tracks,
         });
@@ -1649,7 +1783,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           ]);
 
           if (!resp?.ok) {
-            console.warn("[ClaudeFM] docToPodcast failed:", resp?.error);
+            console.warn("[CompanionRadio] docToPodcast failed:", resp?.error);
             broadcast({
               type: "docToPodcastResult",
               ok: false,
@@ -1678,7 +1812,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (msg.type === "tts") {
         const text = msg.text ? String(msg.text) : "";
         const voiceId = msg.voiceId ? String(msg.voiceId) : "";
-        const res = await sendNative({ type: "tts", text, voiceId });
+        const ttsKey = `${voiceId}\u0000${text}`;
+        let pending = ttsInFlight.get(ttsKey);
+        if (!pending) {
+          pending = sendNative({ type: "tts", text, voiceId }).finally(() => {
+            if (ttsInFlight.get(ttsKey) === pending) ttsInFlight.delete(ttsKey);
+          });
+          ttsInFlight.set(ttsKey, pending);
+        }
+        const res = await pending;
         sendResponse(res);
         return;
       }

@@ -43,24 +43,34 @@ function readInstallConfig() {
   return {};
 }
 
-function getDefaultClaudefmFolder(platform = os.platform()) {
+function getDefaultDataFolder(platform = os.platform(), folderName = "CompanionRadio") {
   const home = os.homedir();
-  if (platform === "darwin") return path.join(home, "Documents", "Claudefm");
+  if (platform === "darwin") return path.join(home, "Documents", folderName);
   if (platform === "win32") {
     const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
-    return path.join(appData, "Claudefm");
+    return path.join(appData, folderName);
   }
   const xdgDataHome = process.env.XDG_DATA_HOME || path.join(home, ".local", "share");
-  return path.join(xdgDataHome, "Claudefm");
+  return path.join(xdgDataHome, folderName);
+}
+
+function getDefaultClaudefmFolder(platform = os.platform()) {
+  return getDefaultDataFolder(platform, "CompanionRadio");
 }
 
 function getClaudefmFolder() {
-  const envDir = process.env.CLAUDEFM_DATA_DIR ? String(process.env.CLAUDEFM_DATA_DIR).trim() : "";
+  const envDir = String(
+    process.env.COMPANION_RADIO_DATA_DIR || process.env.CLAUDEFM_DATA_DIR || ""
+  ).trim();
   if (envDir && path.isAbsolute(envDir)) return envDir;
   const config = readInstallConfig();
   const configDir = config && config.dataDir ? String(config.dataDir).trim() : "";
   if (configDir && path.isAbsolute(configDir)) return configDir;
-  return getDefaultClaudefmFolder();
+  const preferred = getDefaultClaudefmFolder();
+  if (fs.existsSync(preferred)) return preferred;
+  const legacy = getDefaultDataFolder(os.platform(), "Claudefm");
+  if (fs.existsSync(legacy)) return legacy;
+  return preferred;
 }
 
 function getMusicFilePath() {
@@ -74,17 +84,17 @@ function getListFilePath() {
 function getLogFilePath() {
   const home = os.homedir();
   if (os.platform() === "darwin") {
-    return path.join(home, "Library", "Logs", "ClaudefmHost.log");
+    return path.join(home, "Library", "Logs", "CompanionRadioHost.log");
   }
   if (os.platform() === "win32") {
-    return path.join(process.env.TEMP || os.tmpdir(), "ClaudefmHost.log");
+    return path.join(process.env.TEMP || os.tmpdir(), "CompanionRadioHost.log");
   }
   const stateHome = process.env.XDG_STATE_HOME || path.join(home, ".local", "state");
-  return path.join(stateHome, "Claudefm", "ClaudefmHost.log");
+  return path.join(stateHome, "CompanionRadio", "CompanionRadioHost.log");
 }
 
 function getMusicdlLogPath() {
-  return path.join(path.dirname(getLogFilePath()), "ClaudefmMusicDL.log");
+  return path.join(path.dirname(getLogFilePath()), "CompanionRadioMusicDL.log");
 }
 
 function probeMusicdlHealth(timeoutMs = 600) {
@@ -629,7 +639,7 @@ function extractOpenCodeEvents(raw) {
 async function runCodex(tool, prompt, schema) {
   let tempDir = "";
   try {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "claudefm-codex-"));
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "companion-radio-codex-"));
     const schemaPath = path.join(tempDir, "schema.json");
     const outputPath = path.join(tempDir, "last-message.txt");
     fs.writeFileSync(schemaPath, JSON.stringify(schema), "utf8");
@@ -848,7 +858,8 @@ function validateMimoResult(obj, lang) {
   return result;
 }
 
-function buildSchema() {
+function buildSchema(options = {}) {
+  const directPicks = Boolean(options.directPicks);
   return {
     type: "object",
     properties: {
@@ -878,7 +889,12 @@ function buildSchema() {
           required: ["name", "artist"]
         }
       },
-      segue: { type: "string", description: "电台 DJ 口播推荐语，以情感氛围描写音乐，不提及歌名/歌手名，100-200字 / spoken DJ recommendation about emotion & atmosphere, no song/artist names, 100-200 words" },
+      segue: {
+        type: "string",
+        description: directPicks
+          ? "2-3句简单直接的推荐语，说出最推荐的前两首歌名和各自一句具体理由，不列完整歌单，不提内部评分 / 2-3 direct sentences naming the top two songs with one concrete reason each, no full playlist or internal scores"
+          : "电台 DJ 口播推荐语，以情感氛围描写音乐，不提及歌名/歌手名，100-200字 / spoken DJ recommendation about emotion & atmosphere, no song/artist names, 100-200 words"
+      },
       memory: {
         type: "array",
         items: {
@@ -987,9 +1003,9 @@ function playbackLearningLine(input, lang) {
 }
 
 function buildPrompt(input) {
-  const djRaw = input.djName ?? "Claudefm";
+  const djRaw = input.djName ?? "陪伴电台";
   let dj = String(djRaw).replace(/\r|\n/g, " ").trim().slice(0, 24);
-  if (!dj) dj = "Claudefm";
+  if (!dj) dj = "陪伴电台";
   const provider = input.provider || "qq";
   const profile = input.profileSummary || "";
   const scene = input.scene || "";
@@ -1001,6 +1017,7 @@ function buildPrompt(input) {
   const recentCompletedTracks = Array.isArray(input.recentCompletedTracks) ? input.recentCompletedTracks : [];
   const recentSkippedTracks = Array.isArray(input.recentSkippedTracks) ? input.recentSkippedTracks : [];
   const feedbackSummary = String(input.feedbackSummary || "").trim();
+  const userNickname = String(input.userNickname || "").trim().slice(0, 16);
   const lang = input.lang || "zh";
   const isEn = lang === "en";
   const listFile = readListFile();
@@ -1024,13 +1041,17 @@ function buildPrompt(input) {
     ht("host.djTask", lang),
     ht("host.djProvider", lang, {0: provider}),
     ht("host.djJsonSchema", lang),
-    ht("host.djSayRequired", lang),
-    ht("host.djConfirmHint", lang),
-    ht("host.djConfirmWay", lang),
-    ht("host.djConfirmNoSay", lang),
-    ht("host.djForceRecommend", lang),
-    ht("host.djExplicitRecommend", lang),
-    ht("host.djNoMusic", lang),
+    ...(input.welcome
+      ? [ht("host.djSayRequired", lang), ht("host.welcome.style", lang)]
+      : [
+          ht("host.djSayRequired", lang),
+          ht("host.djConfirmHint", lang),
+          ht("host.djConfirmWay", lang),
+          ht("host.djConfirmNoSay", lang),
+          ht("host.djForceRecommend", lang),
+          ht("host.djExplicitRecommend", lang),
+          ht("host.djNoMusic", lang),
+        ]),
     ht("host.djDislikedConstraint", lang),
     ht("host.djLikedPreference", lang),
     playbackLearningLine(input, lang),
@@ -1071,6 +1092,9 @@ function buildPrompt(input) {
     "",
     isEn ? "[Profile Summary]" : "【画像摘要】",
     profile || empty,
+    "",
+    isEn ? "[Listener Name]" : "【用户称呼】",
+    userNickname || empty,
     "",
     isEn ? "[Scene Info]" : "【场景信息】",
     scene || empty,
@@ -1235,13 +1259,13 @@ function listConfiguredModels() {
       extractModelStrings(data, found);
     } catch {}
   }
-  const envModel = process.env.CLAUDEFM_TTS_MODEL || process.env.CLAUDE_TTS_MODEL || process.env.TTS_MODEL;
+  const envModel = process.env.COMPANION_RADIO_TTS_MODEL || process.env.CLAUDEFM_TTS_MODEL || process.env.CLAUDE_TTS_MODEL || process.env.TTS_MODEL;
   if (envModel) found.add(String(envModel).trim());
   return Array.from(found).map((m) => String(m).trim()).filter(Boolean).sort();
 }
 
 function pickTtsModels() {
-  const envModel = process.env.CLAUDEFM_TTS_MODEL || process.env.CLAUDE_TTS_MODEL || process.env.TTS_MODEL;
+  const envModel = process.env.COMPANION_RADIO_TTS_MODEL || process.env.CLAUDEFM_TTS_MODEL || process.env.CLAUDE_TTS_MODEL || process.env.TTS_MODEL;
   const configured = listConfiguredModels();
   const preferred = [];
   if (envModel) preferred.push(String(envModel).trim());
@@ -1407,7 +1431,7 @@ async function fetchUrlViaWebBridge(url) {
 
   // WebBridge fallback for JS-heavy pages
   const WB_URL = "http://127.0.0.1:10086/command";
-  const SESSION = "claudefm-" + Date.now();
+  const SESSION = "companion-radio-" + Date.now();
   const TIMEOUT = 30000;
 
   async function wbCall(action, args) {
@@ -1490,8 +1514,39 @@ function safeJsonWrite(p, obj) {
 // MiMo TTS
 // ---------------------------------------------------------------------------
 
+const MIMO_TTS_VOICES = ["冰糖", "茉莉", "苏打", "白桦", "Mia", "Chloe", "Milo", "Dean"];
+const DEFAULT_MIMO_TTS_VOICE = "冰糖";
+
+function normalizeMimoTtsVoice(voice) {
+  const raw = String(voice || "").trim();
+  if (!raw) return DEFAULT_MIMO_TTS_VOICE;
+  const matched = MIMO_TTS_VOICES.find((item) => item.toLowerCase() === raw.toLowerCase());
+  return matched || DEFAULT_MIMO_TTS_VOICE;
+}
+
 function getTtsConfigPath() {
   return path.join(getClaudefmFolder(), "tts-config.json");
+}
+
+function getTtsVoiceSetting() {
+  const data = safeJsonLoad(getTtsConfigPath());
+  const raw = data && typeof data === "object" ? data.voice : "";
+  return normalizeMimoTtsVoice(raw);
+}
+
+function setTtsVoiceSetting(voiceId) {
+  const raw = String(voiceId || "").trim();
+  const matched = MIMO_TTS_VOICES.find((item) => item.toLowerCase() === raw.toLowerCase());
+  if (!matched) return { ok: false, error: `unsupported voice: ${raw}` };
+  const p = getTtsConfigPath();
+  const data = safeJsonLoad(p);
+  const next = data && typeof data === "object" ? { ...data, voice: matched } : { voice: matched };
+  try {
+    safeJsonWrite(p, next);
+  } catch (e) {
+    return { ok: false, error: e?.message || String(e) };
+  }
+  return { ok: true, voice: matched };
 }
 
 function loadTtsConfig() {
@@ -1507,7 +1562,7 @@ function loadTtsConfig() {
     apiKey,
     endpoint: String(data.endpoint || "https://api.xiaomimimo.com/v1/chat/completions").trim(),
     model: ttsModel,
-    voice: String(data.voice || "冰糖").trim(),
+    voice: normalizeMimoTtsVoice(data.voice),
     style: String(data.style || "").trim(),
   };
 }
@@ -1774,7 +1829,7 @@ function buildMusicIdeaSchema() {
 
 // 构造"生成原创音乐创意"的 prompt：融合心情/时间/氛围 + 用户偏好画像
 function buildMusicIdeaPrompt(input) {
-  const dj = String((input && input.djName) || "Claudefm").replace(/\r|\n/g, " ").trim().slice(0, 24) || "Claudefm";
+  const dj = String((input && input.djName) || "陪伴电台").replace(/\r|\n/g, " ").trim().slice(0, 24) || "陪伴电台";
   const lang = (input && input.lang) || "zh";
   const isEn = lang === "en";
   const scene = String((input && input.scene) || "").trim();
@@ -2026,7 +2081,7 @@ async function runPodcastScript(prompt, lang) {
   }
 }
 
-async function runMiMoChat(prompt, schema, lang) {
+async function runMiMoChat(prompt, schema, lang, options = {}) {
   const config = loadChatConfig();
   if (!config || !config.apiKey) {
     return { ok: false, error: ht("host.error.cloudUnavailable", lang) };
@@ -2036,6 +2091,14 @@ async function runMiMoChat(prompt, schema, lang) {
   const endpoint = config.endpoint || "https://api.xiaomimimo.com/v1/chat/completions";
 
   const isEn = lang === "en";
+  const directPicks = Boolean(options.directPicks);
+  const segueDescription = directPicks
+    ? (isEn
+      ? "required, 2-3 direct sentences naming the top two songs with one concrete reason each, no full playlist or internal scores"
+      : "必须，2-3句简单直接的推荐语，说出最推荐的前两首歌名和各自一句具体理由，不列完整歌单，不提内部评分")
+    : (isEn
+      ? "required, 100-200 word spoken DJ recommendation, describe music through emotion & atmosphere, NO song/artist names, this is the ONLY place for recommendation content"
+      : "必须，100-200字电台主播口播推荐语，以情感氛围描写音乐，不提及歌名/歌手名，推荐内容只写在这里");
   const systemPrompt = [
     ht("host.mimo.systemPrompt", lang),
     "JSON schema: {",
@@ -2043,10 +2106,14 @@ async function runMiMoChat(prompt, schema, lang) {
     '  "confirmRecommend": "boolean (' + (isEn ? "optional" : "可选") + ')",',
     '  "confirmQuestion": "' + (isEn ? "string (optional, confirmation question)" : "string（可选，确认提问）") + '",',
     '  "play": [{"name":"string","artist":"string","album":"string?","query":"string?","provider":"string?"}] (' + (isEn ? "3-5 songs" : "3-5首歌") + '),',
-    '  "segue": "string (' + (isEn ? "required, 100-200 word spoken DJ recommendation, describe music through emotion & atmosphere, NO song/artist names, this is the ONLY place for recommendation content" : "必须，100-200字电台主播口播推荐语，以情感氛围描写音乐，不提及歌名/歌手名，推荐内容只写在这里") + ')",',
+    '  "segue": "string (' + segueDescription + ')",',
     '  "memory": [{"type":"string","text":"string"}] (' + (isEn ? "1-3 preference memories" : "1-3条偏好记忆") + ')',
     "}",
-    ht("host.mimo.requiredFields", lang),
+    directPicks
+      ? (isEn
+        ? "say, play, segue, and memory are required. Return 3-5 songs in play; segue follows the direct-pick rule above."
+        : "say、play、segue、memory 是必须字段。play 返回 3-5 首歌；segue 按上面的直接推荐规则输出。")
+      : ht("host.mimo.requiredFields", lang),
   ].join("\n");
 
   const messages = [
@@ -2094,13 +2161,14 @@ async function runMiMoChat(prompt, schema, lang) {
   }
 }
 
-function getTtsCachePath(text) {
+function getTtsCachePath(text, voice) {
   const folders = ensureCacheFolders();
-  return path.join(folders.tts, `${sha1Hex(text)}.mp3`);
+  const voiceKey = normalizeMimoTtsVoice(voice);
+  return path.join(folders.tts, `${sha1Hex(`${voiceKey}\u0000${text}`)}.mp3`);
 }
 
-function cacheTtsAudio(text, audioB64) {
-  const p = getTtsCachePath(text);
+function cacheTtsAudio(text, audioB64, voice) {
+  const p = getTtsCachePath(text, voice);
   try {
     const buf = Buffer.from(audioB64, "base64");
     if (buf.length > 4 * 1024 * 1024) return { ok: false, error: "audio too large" };
@@ -2111,8 +2179,8 @@ function cacheTtsAudio(text, audioB64) {
   }
 }
 
-function getCachedTts(text) {
-  const p = getTtsCachePath(text);
+function getCachedTts(text, voice) {
+  const p = getTtsCachePath(text, voice);
   if (!fs.existsSync(p)) return { ok: true, hit: false };
   try {
     const size = fs.statSync(p).size;
@@ -2264,7 +2332,7 @@ async function downloadCoverToPath(url, outPath, timeoutMs = 8000) {
   try {
     const controller = new AbortController();
     const t = setTimeout(() => controller.abort(), timeoutMs);
-    const resp = await fetch(u, { headers: { "user-agent": "ClaudefmHost/1.0" }, signal: controller.signal });
+    const resp = await fetch(u, { headers: { "user-agent": "CompanionRadioHost/2.0" }, signal: controller.signal });
     clearTimeout(t);
     if (!resp.ok) return { ok: false, error: `http ${resp.status}` };
     const buf = Buffer.from(await resp.arrayBuffer());
@@ -2582,7 +2650,7 @@ async function fetchLyricsLrclib(trackName, artistName) {
   if (!name || !artist) return "";
   const url = `https://lrclib.net/api/get?track_name=${encodeURIComponent(name)}&artist_name=${encodeURIComponent(artist)}`;
   try {
-    const payload = await fetchJson(url, { headers: { accept: "application/json", "User-Agent": "ClaudefmHost/1.0" } });
+    const payload = await fetchJson(url, { headers: { accept: "application/json", "User-Agent": "CompanionRadioHost/2.0" } });
     if (!payload || typeof payload !== "object") return "";
     const lyrics = payload.plainLyrics || payload.syncedLyrics || "";
     return normalizeLyricsText(lyrics, 2200);
@@ -2597,7 +2665,7 @@ async function fetchLyricsLyricsOvh(trackName, artistName) {
   if (!name || !artist) return "";
   const url = `https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(name)}`;
   try {
-    const payload = await fetchJson(url, { headers: { accept: "application/json", "User-Agent": "ClaudefmHost/1.0" } });
+    const payload = await fetchJson(url, { headers: { accept: "application/json", "User-Agent": "CompanionRadioHost/2.0" } });
     if (!payload || typeof payload !== "object") return "";
     return normalizeLyricsText(payload.lyrics || "", 2200);
   } catch {
@@ -2615,8 +2683,8 @@ async function fetchLyricsForTrack(track) {
 }
 
 function buildLyricInterludePrompt(input, tracksWithLyrics) {
-  const djRaw = input && typeof input === "object" ? input.djName ?? "Claudefm" : "Claudefm";
-  const dj = String(djRaw).replace(/\r|\n/g, " ").trim().slice(0, 24) || "Claudefm";
+  const djRaw = input && typeof input === "object" ? input.djName ?? "陪伴电台" : "陪伴电台";
+  const dj = String(djRaw).replace(/\r|\n/g, " ").trim().slice(0, 24) || "陪伴电台";
   const profile = input && typeof input === "object" ? String(input.profileSummary || "") : "";
   const lang = input && typeof input === "object" ? (input.lang || "zh") : "zh";
   const isEn = lang === "en";
@@ -2677,7 +2745,7 @@ function readMusicMemoryFile(maxChars = 6000) {
 async function getLocationName(latitude, longitude) {
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(String(longitude))}`;
-    const data = await fetchJson(url, { headers: { "User-Agent": "Claudefm/0.0.1" } });
+    const data = await fetchJson(url, { headers: { "User-Agent": "CompanionRadio/0.0.1" } });
     const address = data && data.address ? data.address : null;
     if (address && typeof address === "object") {
       for (const key of ["city", "town", "village", "municipality", "county", "state"]) {
@@ -2694,7 +2762,7 @@ async function getLocationName(latitude, longitude) {
 async function getWeather(latitude, longitude) {
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(String(latitude))}&longitude=${encodeURIComponent(String(longitude))}&current_weather=true&timezone=auto`;
-    const data = await fetchJson(url, { headers: { "User-Agent": "Claudefm/0.0.1" } });
+    const data = await fetchJson(url, { headers: { "User-Agent": "CompanionRadio/0.0.1" } });
     const cw = data && data.current_weather ? data.current_weather : null;
     if (!cw || typeof cw !== "object") return null;
     return { temperature: cw.temperature, windspeed: cw.windspeed, weathercode: cw.weathercode };
@@ -3031,7 +3099,7 @@ async function orchestrateGeneratedMusic(msg) {
   let inferredMood = mood;
   let memory = [];
   const ideaPrompt = buildMusicIdeaPrompt({
-    djName: (msg && msg.djName) || "Claudefm",
+    djName: (msg && msg.djName) || "陪伴电台",
     lang,
     scene: (msg && msg.scene) || "",
     mood,
@@ -3083,7 +3151,7 @@ async function orchestrateGeneratedMusic(msg) {
       const e = picked.entry || {};
       play.push({
         name: e.title || "Generated",
-        artist: (msg && msg.djName) || "Claudefm",
+        artist: (msg && msg.djName) || "陪伴电台",
         provider: musicProviderLabel(cfg),
         streamUrl: port ? `http://127.0.0.1:${port}/music/${picked.id}` : "",
         durationMs: e.durationMs || 0,
@@ -3135,7 +3203,7 @@ async function orchestrateGeneratedMusic(msg) {
     if (mode === "pickOrGenerate") {
       play.push({
         name: idea.title,
-        artist: (msg && msg.djName) || "Claudefm",
+        artist: (msg && msg.djName) || "陪伴电台",
         provider: musicProviderLabel(cfg),
         streamUrl: port ? `http://127.0.0.1:${port}/music/${id}` : "",
         durationMs: 0,
@@ -3185,8 +3253,8 @@ function ensureMusicFile(input) {
 }
 
 function exportMemoryMd(input) {
-  const djRaw = input && input.djName ? String(input.djName) : "Claudefm";
-  const dj = djRaw.replace(/\r|\n/g, " ").trim().slice(0, 24) || "Claudefm";
+  const djRaw = input && input.djName ? String(input.djName) : "陪伴电台";
+  const dj = djRaw.replace(/\r|\n/g, " ").trim().slice(0, 24) || "陪伴电台";
   const summary = input && input.profileSummary ? String(input.profileSummary).trim() : "";
   const folder = getClaudefmFolder();
   const filePath = getMusicFilePath();
@@ -3197,7 +3265,7 @@ function exportMemoryMd(input) {
   const stamp = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
 
   const lines = [];
-  lines.push("# Claudefm Memory", "", `- DJ: ${dj}`, `- Exported: ${stamp}`, "", "## Profile Summary", "");
+  lines.push("# Companion Radio Memory", "", `- DJ: ${dj}`, `- Exported: ${stamp}`, "", "## Profile Summary", "");
   if (summary) {
     for (const line of summary.split("\n")) lines.push(`> ${line}`);
   } else {
@@ -3209,8 +3277,8 @@ function exportMemoryMd(input) {
 }
 
 function optimizeMemoryFile(input) {
-  const djRaw = input && input.djName ? String(input.djName) : "Claudefm";
-  const dj = djRaw.replace(/\r|\n/g, " ").trim().slice(0, 24) || "Claudefm";
+  const djRaw = input && input.djName ? String(input.djName) : "陪伴电台";
+  const dj = djRaw.replace(/\r|\n/g, " ").trim().slice(0, 24) || "陪伴电台";
   const summary = input && input.profileSummary ? String(input.profileSummary).trim() : "";
   const lang = input && input.lang ? String(input.lang) : "zh";
   const isEn = lang === "en";
@@ -3421,6 +3489,19 @@ readNativeMessageStream(async (msg) => {
       });
       return;
     }
+    if (msg.type === "getTtsVoice") {
+      sendNativeMessage({
+        ok: true,
+        voice: getTtsVoiceSetting(),
+        defaultVoice: DEFAULT_MIMO_TTS_VOICE,
+        voices: MIMO_TTS_VOICES,
+      });
+      return;
+    }
+    if (msg.type === "setTtsVoice") {
+      sendNativeMessage(setTtsVoiceSetting(msg.voiceId));
+      return;
+    }
     if (msg.type === "lyricInterlude") {
       const tracks = Array.isArray(msg.tracks) ? msg.tracks : [];
       const cleaned = [];
@@ -3470,9 +3551,11 @@ readNativeMessageStream(async (msg) => {
         sendNativeMessage({ ok: false, error: ht("host.error.emptyTtsText", msgLang) });
         return;
       }
+      const mimoCfg = loadTtsConfig();
+      const voice = normalizeMimoTtsVoice(msg.voiceId || (mimoCfg && mimoCfg.voice));
 
       // 1) 缓存命中 — 短音频直接返回，避免一次性宿主退出后 URL 失效
-      const cached = getCachedTts(text);
+      const cached = getCachedTts(text, voice);
       if (cached.ok && cached.hit) {
         console.error(`[tts] cache hit for text=${text.slice(0, 40)}`);
         sendNativeMessage({ ok: true, audioUrl: audioToDataUrl(cached.audio), provider: "cache", path: cached.path || "" });
@@ -3480,14 +3563,14 @@ readNativeMessageStream(async (msg) => {
       }
 
       // 2) MiMo TTS
-      const mimoCfg = loadTtsConfig();
       console.error(`[tts] mimoCfg loaded: ${mimoCfg ? "yes" : "no"}`);
       if (mimoCfg) {
+        mimoCfg.voice = voice;
         console.error(`[tts] calling mimo API, voice=${mimoCfg.voice}, text=${text.slice(0, 40)}`);
         const resp = await mimoTtsSynthesize(text, mimoCfg);
         console.error(`[tts] mimo response: ok=${resp.ok}, error=${resp.error || ""}`);
         if (resp.ok) {
-          cacheTtsAudio(text, resp.audio.base64);
+          cacheTtsAudio(text, resp.audio.base64, voice);
           sendNativeMessage({ ok: true, audioUrl: audioToDataUrl(resp.audio), provider: "mimo" });
           return;
         }
@@ -3519,7 +3602,7 @@ readNativeMessageStream(async (msg) => {
             lastError = "audio too large for native response";
             continue;
           }
-          cacheTtsAudio(text, b64);
+          cacheTtsAudio(text, b64, voice);
           sendNativeMessage({ ok: true, audioUrl: audioToDataUrl({ mime: guessed, base64: b64 }), provider: "claude_tts", model: m });
           return;
         }
@@ -3563,10 +3646,10 @@ readNativeMessageStream(async (msg) => {
       return;
     }
     if (msg.type === "welcome") {
-      const schema = buildSchema();
+      const schema = buildSchema({ directPicks: true });
       const profileSummary = msg.profileSummary ? String(msg.profileSummary) : "";
-      const djRaw = msg.djName ?? "Claudefm";
-      const dj = String(djRaw).replace(/\r|\n/g, " ").trim().slice(0, 24) || "Claudefm";
+      const djRaw = msg.djName ?? "陪伴电台";
+      const dj = String(djRaw).replace(/\r|\n/g, " ").trim().slice(0, 24) || "陪伴电台";
       const provider = msg.provider || "musicdl";
 
       const scene = await buildWelcomeScene(msg.latitude, msg.longitude, profileSummary, msgLang);
@@ -3575,9 +3658,11 @@ readNativeMessageStream(async (msg) => {
         profileSummary,
         scene,
         djName: dj,
+        userNickname: msg.userNickname,
         musicProfileV2: msg.musicProfileV2,
         forceProfileRefresh: false,
         forceRecommend: true,
+        welcome: true,
         lang: msgLang,
         text: ht("host.welcome.text", msgLang)
       });
@@ -3585,7 +3670,7 @@ readNativeMessageStream(async (msg) => {
       const aiProvider = (msg.preferences && msg.preferences.aiProvider) || "local";
       let resp, toolContext;
       if (aiProvider === "cloud") {
-        resp = await runMiMoChat(prompt, schema, msgLang);
+        resp = await runMiMoChat(prompt, schema, msgLang, { directPicks: true });
         toolContext = { toolLabel: "MiMo 云端", mode: "cloud" };
       } else {
         const detection = detectLocalAiTools();
@@ -3601,15 +3686,17 @@ readNativeMessageStream(async (msg) => {
         sendNativeMessage({ ...resp, toolContext });
         return;
       }
+      resp.result.confirmRecommend = false;
+      resp.result.confirmQuestion = "";
       const nextProfile = applyMemory(profileSummary, resp.result.memory || []);
       sendNativeMessage({ ok: true, result: resp.result, profileSummary: nextProfile, toolContext });
       return;
     }
     if (msg.type === "nextBatch") {
-      const schema = buildSchema();
+      const schema = buildSchema({ directPicks: true });
       const profileSummary = msg.profileSummary ? String(msg.profileSummary) : "";
-      const djRaw = msg.djName ?? "Claudefm";
-      const dj = String(djRaw).replace(/\r|\n/g, " ").trim().slice(0, 24) || "Claudefm";
+      const djRaw = msg.djName ?? "陪伴电台";
+      const dj = String(djRaw).replace(/\r|\n/g, " ").trim().slice(0, 24) || "陪伴电台";
       const provider = msg.provider || "musicdl";
       const likedTracks = Array.isArray(msg.likedTracks) ? msg.likedTracks : [];
       const dislikedTracks = Array.isArray(msg.dislikedTracks) ? msg.dislikedTracks : [];
@@ -3617,6 +3704,7 @@ readNativeMessageStream(async (msg) => {
       const recentCompletedTracks = Array.isArray(msg.recentCompletedTracks) ? msg.recentCompletedTracks : [];
       const recentSkippedTracks = Array.isArray(msg.recentSkippedTracks) ? msg.recentSkippedTracks : [];
       const feedbackSummary = String(msg.feedbackSummary || "").trim();
+      const userNickname = String(msg.userNickname || "").trim().slice(0, 16);
 
       const listFile = readListFile();
       const listMd = listFile && listFile.ok ? String(listFile.content || "") : "";
@@ -3677,12 +3765,15 @@ readNativeMessageStream(async (msg) => {
         "",
         isEn ? "[Profile Summary]" : "【画像摘要】",
         profileSummary || empty,
+        "",
+        isEn ? "[Listener Name]" : "【用户称呼】",
+        userNickname || empty,
       ].join("\n");
 
       const aiProvider = (msg.preferences && msg.preferences.aiProvider) || "local";
       let resp, toolContext;
       if (aiProvider === "cloud") {
-        resp = await runMiMoChat(prompt, schema, msgLang);
+        resp = await runMiMoChat(prompt, schema, msgLang, { directPicks: true });
         toolContext = { toolLabel: "MiMo 云端", mode: "cloud" };
       } else {
         const detection = detectLocalAiTools();
@@ -3698,6 +3789,8 @@ readNativeMessageStream(async (msg) => {
         sendNativeMessage({ ...resp, toolContext });
         return;
       }
+      resp.result.confirmRecommend = false;
+      resp.result.confirmQuestion = "";
       const nextProfile = applyMemory(profileSummary, resp.result.memory || []);
       sendNativeMessage({ ok: true, result: resp.result, profileSummary: nextProfile, toolContext });
       return;
@@ -3847,7 +3940,8 @@ readNativeMessageStream(async (msg) => {
         let ttsOk = true;
         let ttsError = "";
         for (const chunk of chunks) {
-          const cached = getCachedTts(chunk);
+          const podcastVoice = normalizeMimoTtsVoice((loadTtsConfig() || {}).voice);
+          const cached = getCachedTts(chunk, podcastVoice);
           if (cached.ok && cached.hit && cached.audio?.base64) {
             audioBuffers.push(Buffer.from(cached.audio.base64, "base64"));
             continue;
@@ -3857,7 +3951,7 @@ readNativeMessageStream(async (msg) => {
             const resp = await mimoTtsSynthesize(chunk, mimoCfg, "wav");
             if (resp.ok && resp.audio?.base64) {
               const buf = Buffer.from(resp.audio.base64, "base64");
-              cacheTtsAudio(chunk, resp.audio.base64);
+              cacheTtsAudio(chunk, resp.audio.base64, podcastVoice);
               audioBuffers.push(buf);
               continue;
             }
@@ -3994,6 +4088,8 @@ readNativeMessageStream(async (msg) => {
 module.exports = {
   buildBoundedProfileText,
   buildProfileContextBlocks,
+  buildPrompt,
+  buildSchema,
   playbackLearningLine,
   cacheTrackEntry,
   cleanupExpiredCache,
@@ -4009,4 +4105,10 @@ module.exports = {
   isVersionAtLeast,
   parseAiToolVersion,
   runWithLocalAiTool,
+  MIMO_TTS_VOICES,
+  DEFAULT_MIMO_TTS_VOICE,
+  normalizeMimoTtsVoice,
+  getTtsVoiceSetting,
+  setTtsVoiceSetting,
+  getTtsCachePath,
 };

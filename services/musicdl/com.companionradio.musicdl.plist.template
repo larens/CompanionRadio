@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.claudefm.musicdl</string>
+  <string>com.companionradio.musicdl</string>
   <key>ProgramArguments</key>
   <array>
     <string>/bin/sh</string>
