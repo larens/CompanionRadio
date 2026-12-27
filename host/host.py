@@ -1221,6 +1221,61 @@ def get_cached_track_entry(track):
     }
     return {"ok": True, "hit": True, "resolved": resolved}
 
+def cache_track_cover(track, cover_url):
+    name = str(track.get("name", "") if isinstance(track, dict) else "").strip()
+    artist = str(track.get("artist", "") if isinstance(track, dict) else "").strip()
+    if not name or not artist:
+        return {"ok": False, "error": "missing name/artist"}
+    url = str(cover_url or "").strip()
+    if not url.startswith(("http://", "https://")):
+        return {"ok": False, "error": "invalid cover url"}
+    folders = ensure_cache_folders()
+    key = normalize_track_key(name, artist)
+    hid = sha1_hex(key)
+    try:
+        existing = next((f for f in os.listdir(folders["covers"]) if f.startswith(hid)), None)
+    except OSError:
+        existing = None
+    if existing:
+        return {"ok": True, "id": hid}
+    cover_out = os.path.join(folders["covers"], f"{hid}.img")
+    dl = download_cover_to_path(url, cover_out, timeout=8)
+    if not dl.get("ok"):
+        return {"ok": False, "error": dl.get("error", "cover download failed")}
+    meta_path = os.path.join(folders["tracks"], f"{hid}.json")
+    meta = safe_json_load(meta_path)
+    if isinstance(meta, dict):
+        meta["cover"] = url
+        meta["coverPath"] = dl.get("path", "")
+        meta["coverContentType"] = dl.get("contentType", "")
+        safe_json_write(meta_path, meta)
+    return {"ok": True, "id": hid}
+
+def get_cached_cover_urls(tracks):
+    folders = ensure_cache_folders()
+    index = safe_json_load(os.path.join(folders["base"], "index.json"))
+    try:
+        cover_files = os.listdir(folders["covers"])
+    except OSError:
+        cover_files = []
+    result = {}
+    for track in tracks or []:
+        name = str(track.get("name", "") if isinstance(track, dict) else "").strip()
+        artist = str(track.get("artist", "") if isinstance(track, dict) else "").strip()
+        if not name or not artist:
+            continue
+        key = normalize_track_key(name, artist)
+        hid = sha1_hex(key)
+        if any(f.startswith(hid) for f in cover_files):
+            result[key] = hid
+            continue
+        if isinstance(index, dict) and isinstance(index.get(key), dict):
+            meta = safe_json_load(index[key].get("metaPath", ""))
+            cover_path = meta.get("coverPath", "") if isinstance(meta, dict) else ""
+            if cover_path and os.path.isfile(cover_path):
+                result[key] = hid
+    return {"ok": True, "covers": result}
+
 def ensure_list_file():
     folder = get_claudefm_folder()
     file_path = get_list_file_path()
@@ -1981,6 +2036,18 @@ def main():
                 resolved = msg.get("resolved", {}) if isinstance(msg, dict) else {}
                 resp = cache_track_entry(track, resolved)
                 send_message(resp)
+            except Exception as e:
+                send_message({"ok": False, "error": str(e)})
+            continue
+        if mtype == "cacheTrackCover":
+            try:
+                send_message(cache_track_cover(msg.get("track", {}), msg.get("coverUrl", "")))
+            except Exception as e:
+                send_message({"ok": False, "error": str(e)})
+            continue
+        if mtype == "getCachedCoverUrls":
+            try:
+                send_message(get_cached_cover_urls(msg.get("tracks", [])))
             except Exception as e:
                 send_message({"ok": False, "error": str(e)})
             continue

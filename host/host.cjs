@@ -2471,12 +2471,184 @@ function invalidateCacheEntry(track) {
   return { ok: true, removed: true };
 }
 
+async function cacheTrackCover(track, coverUrl) {
+  const name = track && track.name ? String(track.name).trim() : "";
+  const artist = track && track.artist ? String(track.artist).trim() : "";
+  if (!name || !artist) return { ok: false, error: "missing name/artist" };
+  const url = String(coverUrl || "").trim();
+  if (!url || !(url.startsWith("http://") || url.startsWith("https://"))) {
+    return { ok: false, error: "invalid cover url" };
+  }
+  const folders = ensureCacheFolders();
+  const key = normalizeTrackKey(name, artist);
+  const id = sha1Hex(key);
+  const coverFiles = fs.readdirSync(folders.covers);
+  const existing = coverFiles.find((file) => file.startsWith(id));
+  if (existing) return { ok: true, id };
+
+  const outPath = path.join(folders.covers, `${id}.img`);
+  const dl = await downloadCoverToPath(url, outPath, 8000);
+  if (!dl.ok) return { ok: false, error: dl.error || "cover download failed" };
+
+  const metaPath = path.join(folders.tracks, `${id}.json`);
+  const meta = safeJsonLoad(metaPath);
+  if (meta && typeof meta === "object") {
+    meta.cover = url;
+    meta.coverPath = dl.path || "";
+    meta.coverContentType = dl.contentType || "";
+    safeJsonWrite(metaPath, meta);
+  }
+  return { ok: true, id };
+}
+
+function normalizeCoverText(value) {
+  return String(value || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[\s\-_–—·•、，,。.!！?？'"“”‘’()（）【】[\]{}<>《》:：;；/\\|&]+/g, "");
+}
+
+function scoreCoverCandidate(query, candidate) {
+  const queryName = normalizeCoverText(query?.name);
+  const queryArtist = normalizeCoverText(query?.artist);
+  const candidateName = normalizeCoverText(candidate?.name);
+  const candidateArtist = normalizeCoverText(candidate?.artist);
+  let score = 0;
+  if (candidateName && queryName) {
+    if (candidateName === queryName) score += 10;
+    else if (candidateName.includes(queryName)) score += 6;
+    else if (queryName.includes(candidateName)) score += 4;
+  }
+  if (candidateArtist && queryArtist) {
+    if (candidateArtist === queryArtist) score += 8;
+    else if (candidateArtist.includes(queryArtist)) score += 5;
+    else if (queryArtist.includes(candidateArtist)) score += 3;
+  }
+  return score;
+}
+
+async function findQqMusicCover(track, timeoutMs = 5000) {
+  const keywords = [track?.name, track?.artist].filter(Boolean).join(" ").trim();
+  if (!keywords) return "";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(
+      `https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=${encodeURIComponent(keywords)}&format=json&n=5`,
+      { headers: { "user-agent": "CompanionRadioHost/2.0" }, signal: controller.signal }
+    );
+    if (!resp.ok) return "";
+    const data = await resp.json();
+    const songs = Array.isArray(data?.data?.song?.list) ? data.data.song.list : [];
+    let best = "";
+    let bestScore = 0;
+    for (const song of songs) {
+      const albumMid = String(song?.albummid || "").trim();
+      if (!albumMid) continue;
+      const singers = Array.isArray(song?.singer)
+        ? song.singer.map((item) => String(item?.name || "").trim()).filter(Boolean).join("/")
+        : String(song?.singer || "");
+      const score = scoreCoverCandidate(track, { name: song?.songname, artist: singers });
+      if (score > bestScore) {
+        bestScore = score;
+        best = `https://y.gtimg.cn/music/photo_new/T002R300x300M000${albumMid}.jpg`;
+      }
+    }
+    return bestScore >= 14 ? best : "";
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function findItunesCover(track, timeoutMs = 5000) {
+  const keywords = [track?.name, track?.artist].filter(Boolean).join(" ").trim();
+  if (!keywords) return "";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(keywords)}&entity=song&limit=3`,
+      { signal: controller.signal }
+    );
+    if (!resp.ok) return "";
+    const data = await resp.json();
+    const results = Array.isArray(data?.results) ? data.results : [];
+    let best = "";
+    let bestScore = 0;
+    for (const item of results) {
+      const artwork = String(item?.artworkUrl100 || "").trim();
+      if (!artwork) continue;
+      const score = scoreCoverCandidate(track, { name: item?.trackName, artist: item?.artistName });
+      if (score > bestScore) {
+        bestScore = score;
+        best = artwork.replace(/\/\d+x\d+bb\.(jpg|png)$/i, "/400x400bb.$1");
+      }
+    }
+    return bestScore >= 14 ? best : "";
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function findMusicdlCover(track, timeoutMs = 10000) {
+  const keywords = [track?.name, track?.artist].filter(Boolean).join(" ").trim();
+  if (!keywords) return "";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch("http://127.0.0.1:3001/search?keyword=" + encodeURIComponent(keywords), {
+      signal: controller.signal,
+    });
+    if (!resp.ok) return "";
+    const data = await resp.json();
+    const songs = Array.isArray(data?.results) ? data.results : [];
+    let best = "";
+    let bestScore = 0;
+    for (const song of songs) {
+      const cover = String(song?.cover_url || song?.cover || "").trim();
+      if (!cover) continue;
+      const score = scoreCoverCandidate(track, {
+        name: song?.song_name || song?.name,
+        artist: song?.singers || song?.artist,
+      });
+      if (score > bestScore) {
+        bestScore = score;
+        best = cover;
+      }
+    }
+    return bestScore >= 14 ? best : "";
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function resolveTrackCover(track) {
+  const name = track && track.name ? String(track.name).trim() : "";
+  const artist = track && track.artist ? String(track.artist).trim() : "";
+  if (!name || !artist) return { ok: false, error: "missing name/artist" };
+  const folders = ensureCacheFolders();
+  const id = sha1Hex(normalizeTrackKey(name, artist));
+  const existing = fs.readdirSync(folders.covers).find((file) => file.startsWith(id));
+  if (existing) return { ok: true, id, cached: true };
+
+  let coverUrl = await findQqMusicCover({ name, artist });
+  if (!coverUrl) coverUrl = await findItunesCover({ name, artist });
+  if (!coverUrl) coverUrl = await findMusicdlCover({ name, artist });
+  if (!coverUrl) return { ok: false, error: "cover not found" };
+  const cached = await cacheTrackCover({ name, artist }, coverUrl);
+  if (cached.ok) return { ...cached, cached: false };
+  return cached;
+}
+
 async function getCachedCoverUrls(tracks) {
   const folders = ensureCacheFolders();
   const result = {};
-  const port = mediaServerPort || (await ensureMediaServer());
-  if (!port) return { ok: false, error: "media server not running" };
-
   const indexPath = path.join(folders.base, "index.json");
   const index = safeJsonLoad(indexPath);
   const coverFiles = new Set(fs.readdirSync(folders.covers));
@@ -2492,14 +2664,14 @@ async function getCachedCoverUrls(tracks) {
       const ref = index[key];
       const meta = ref.metaPath ? safeJsonLoad(ref.metaPath) : null;
       if (meta?.coverPath && fs.existsSync(String(meta.coverPath))) {
-        result[key] = `http://127.0.0.1:${port}/cover/${id}`;
+        result[key] = id;
         continue;
       }
     }
 
     const match = [...coverFiles].find((f) => f.startsWith(id));
     if (match) {
-      result[key] = `http://127.0.0.1:${port}/cover/${id}`;
+      result[key] = id;
     }
   }
   return { ok: true, covers: result };
@@ -3432,6 +3604,14 @@ readNativeMessageStream(async (msg) => {
       sendNativeMessage(res);
       return;
     }
+    if (msg.type === "cacheTrackCover") {
+      sendNativeMessage(await cacheTrackCover(msg.track, msg.coverUrl));
+      return;
+    }
+    if (msg.type === "resolveTrackCover") {
+      sendNativeMessage(await resolveTrackCover(msg.track));
+      return;
+    }
     if (msg.type === "cleanupExpiredCache") {
       const res = await cleanupExpiredCache();
       sendNativeMessage(res);
@@ -4092,6 +4272,9 @@ module.exports = {
   buildSchema,
   playbackLearningLine,
   cacheTrackEntry,
+  cacheTrackCover,
+  resolveTrackCover,
+  getCachedCoverUrls,
   cleanupExpiredCache,
   ensureMusicdlRunning,
   getMusicdlLauncherPath,

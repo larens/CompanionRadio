@@ -1,6 +1,7 @@
 import json
 import os
 import queue
+import sys
 import threading
 import time
 import urllib.request
@@ -44,6 +45,44 @@ def _search_size():
         return max(1, min(20, int(os.environ.get("MUSICDL_SEARCH_SIZE", "10"))))
     except (TypeError, ValueError):
         return 10
+
+
+def _companion_data_dir():
+    env_dir = (
+        os.environ.get("COMPANION_RADIO_DATA_DIR")
+        or os.environ.get("CLAUDEFM_DATA_DIR")
+        or ""
+    ).strip()
+    if env_dir and os.path.isabs(env_dir):
+        return env_dir
+
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    for name in ("install-macos.json", "install-linux.json", "install-windows.json"):
+        config_path = os.path.join(repo_root, "host", name)
+        try:
+            with open(config_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            data_dir = str(data.get("dataDir") or "").strip()
+            if data_dir and os.path.isabs(data_dir):
+                return data_dir
+        except Exception:
+            continue
+
+    home = os.path.expanduser("~")
+    if sys.platform == "darwin":
+        preferred = os.path.join(home, "Documents", "CompanionRadio")
+        legacy = os.path.join(home, "Documents", "Claudefm")
+    elif os.name == "nt":
+        app_data = os.environ.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
+        preferred = os.path.join(app_data, "CompanionRadio")
+        legacy = os.path.join(app_data, "Claudefm")
+    else:
+        xdg_data = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
+        preferred = os.path.join(xdg_data, "CompanionRadio")
+        legacy = os.path.join(xdg_data, "Claudefm")
+    if os.path.isdir(preferred) or not os.path.isdir(legacy):
+        return preferred
+    return legacy
 
 
 def _client_for_sources(sources):
@@ -231,11 +270,63 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/audio/proxy":
             self._proxy_audio(parsed)
             return
+        if parsed.path.startswith("/cover/"):
+            self._serve_cover(parsed.path[len("/cover/"):])
+            return
         if parsed.path != "/search":
             self._send_json({"ok": False, "error": "not found"}, 404)
             return
         keyword = (parse_qs(parsed.query).get("keyword") or [""])[0]
         self._send_json(search_tracks(keyword))
+
+    def _serve_cover(self, cover_id):
+        cid = str(cover_id or "").strip().lower()
+        if not cid or any(ch not in "0123456789abcdef" for ch in cid):
+            self._send_json({"ok": False, "error": "invalid cover id"}, 400)
+            return
+        covers_dir = os.path.join(_companion_data_dir(), "cache", "covers")
+        match = None
+        try:
+            for name in os.listdir(covers_dir):
+                if name.startswith(cid):
+                    match = name
+                    break
+        except OSError:
+            pass
+        if not match:
+            self._send_json({"ok": False, "error": "cover not found"}, 404)
+            return
+        path = os.path.join(covers_dir, match)
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError:
+            self._send_json({"ok": False, "error": "cover read failed"}, 500)
+            return
+        ext = match.rsplit(".", 1)[-1].lower() if "." in match else ""
+        content_type = {
+            "png": "image/png",
+            "webp": "image/webp",
+            "gif": "image/gif",
+            "jpg": "image/jpeg",
+            "jpeg": "image/jpeg",
+        }.get(ext, "")
+        if not content_type:
+            if data[:8] == b"\x89PNG\r\n\x1a\n":
+                content_type = "image/png"
+            elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+                content_type = "image/webp"
+            elif data[:6] in (b"GIF87a", b"GIF89a"):
+                content_type = "image/gif"
+            else:
+                content_type = "image/jpeg"
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "public, max-age=86400")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(data)
 
     def _proxy_audio(self, parsed):
         target = (parse_qs(parsed.query).get("url") or [""])[0]

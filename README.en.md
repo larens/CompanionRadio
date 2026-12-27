@@ -81,7 +81,7 @@ OpenCode free models share a public quota. If the quota is exhausted, retry late
 - Instant chat feedback with semantic confirmation before recommending playlists
 - Read-only recommendation card with push-to-play (configurable autoplay or manual confirmation)
 - Like/Dislike loop that affects future recommendations and filtering
-- History playlist with detail view, local track and cover cache
+- History playlist with detail view and local track/cover cache; missing covers are resolved via iTunes album search with MusicDL as fallback
 - **TTS synthesis**: supports MiMo TTS and Claude TTS model fallback; DJ segue audio is pre-generated and cached, served via a local HTTP server for fast playback
 - **Document-to-Podcast**: send a URL or document text and the AI auto-splits it into multi-chapter podcast segments with TTS playback; chapter titles display as `(1/3) Topic Name`, progress bar syncs in real time, and chapters play continuously
 - **Silent URL fetching**: web page content is fetched via direct HTTP request first (no visible tab); falls back to WebBridge browser rendering when content is insufficient
@@ -91,7 +91,7 @@ OpenCode free models share a public quota. If the quota is exhausted, retry late
 - **Chat avatars**: DJ avatar on the left side of assistant messages, user avatar on the right side of user messages, creating a radio-host conversation feel
 - **Personal settings**: set "My name" and "My avatar"; DJ avatar and name are also customizable from the settings panel
 - **Overlay masking**: settings, Soul, and history panels use a dark overlay that fully covers chat content, preventing text bleed-through
-- Soul panel backed by a local music memory file
+- Soul panel backed by a local music memory file, showing a natural-language taste summary with an option to view the raw `music.md`
 - Local AI tool auto-detection and invocation (Claude Code, etc.)
 - Background playback: music continues playing after Side Panel is closed
 

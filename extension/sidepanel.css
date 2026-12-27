@@ -148,6 +148,12 @@ body {
   word-break: break-word;
 }
 
+.soulFooter {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
 .settingsBody {
   flex: 1;
   min-height: 0;

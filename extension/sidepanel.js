@@ -1,3 +1,5 @@
+import { buildMusicPreferenceSummary } from "./music-preference-summary.js";
+
 const { __t, __lang } = window;
 const obT = (zh, en) => (__lang === "en" ? en : zh);
 const DEFAULT_DJ_AVATAR_URL = chrome.runtime.getURL("img/dj.png");
@@ -44,6 +46,8 @@ const elSoulPanel = document.getElementById("soulPanel");
 const elSoulClose = document.getElementById("btnSoulClose");
 const elSoulStatus = document.getElementById("soulStatus");
 const elSoulContent = document.getElementById("soulContent");
+const elSoulRawContent = document.getElementById("soulRawContent");
+const elBtnSoulRawToggle = document.getElementById("btnSoulRawToggle");
 
 const elBtnHistory = document.getElementById("btnHistory");
 const elHistoryPanel = document.getElementById("historyPanel");
@@ -183,6 +187,9 @@ let historyView = "list";
 let historyPath = "";
 let historyCoverByKey = {};
 let historyCoverRenderToken = 0;
+let historyDetailKey = "";
+let soulRawText = "";
+let soulRawVisible = false;
 
 let lastChatText = "";
 let recommendCardEl = null;
@@ -1117,7 +1124,20 @@ function openSoulPanel() {
   if (!elSoulPanel) return;
   elSoulPanel.hidden = false;
   refreshOverlayTransientUiState();
+  soulRawVisible = false;
+  renderSoulContentView();
   setSoulStatus(__t("正在读取…"));
+}
+
+function renderSoulContentView() {
+  if (elSoulContent) elSoulContent.hidden = soulRawVisible;
+  if (elSoulRawContent) {
+    elSoulRawContent.hidden = !soulRawVisible;
+    if (soulRawVisible) elSoulRawContent.textContent = soulRawText || __t("(空)");
+  }
+  if (elBtnSoulRawToggle) {
+    elBtnSoulRawToggle.textContent = soulRawVisible ? __t("返回音乐喜好") : __t("查看原始记忆");
+  }
 }
 
 function closeSoulPanel() {
@@ -1444,8 +1464,14 @@ async function refreshSoulFromFile() {
     const profileBlock = profile
       ? `【用户画像 v${profile.version || 2}】\n${musicProfileText(profile)}`
       : "";
-    const body = [profileBlock, content].filter((part) => part && part.trim()).join("\n\n");
-    if (elSoulContent) elSoulContent.textContent = body || __t("(空)");
+    const summary = buildMusicPreferenceSummary({
+      memoryContent: content,
+      profile,
+      lang: __lang,
+    });
+    soulRawText = content || profileBlock;
+    if (elSoulContent) elSoulContent.textContent = summary || __t("(空)");
+    renderSoulContentView();
     setSoulStatus(__t("已加载：{0}", {0: resp.path || "music.md"}));
   } catch (e) {
     const message = e?.message ? String(e.message) : String(e);
@@ -1835,6 +1861,7 @@ async function openHistoryDetail(track, stamp) {
   if (!name || !artist) return;
 
   historySelectedIndex = -1;
+  historyDetailKey = key || "";
   setHistoryView("detail");
   if (elHistoryTitle) elHistoryTitle.textContent = stamp ? String(stamp) : "详情";
   if (elHistoryDetailName) elHistoryDetailName.textContent = name;
@@ -1854,7 +1881,20 @@ async function openHistoryDetail(track, stamp) {
 
   try {
     const resp = await chrome.runtime.sendMessage({ type: "getCachedTrack", track: { name, artist } });
-    const cover = resp?.ok && resp?.hit && resp?.resolved?.cover ? String(resp.resolved.cover) : "";
+    let cover = resp?.ok && resp?.hit && resp?.resolved?.cover ? String(resp.resolved.cover) : "";
+    if (!cover) {
+      const coversResp = await chrome.runtime.sendMessage({
+        type: "getCachedCoverUrls",
+        tracks: [{ name, artist }],
+      });
+      if (coversResp?.ok && coversResp.covers && typeof coversResp.covers === "object") {
+        cover = key && coversResp.covers[key] ? String(coversResp.covers[key]) : "";
+        if (!cover) {
+          const first = Object.values(coversResp.covers).find((value) => typeof value === "string" && value);
+          if (first) cover = first;
+        }
+      }
+    }
     if (!cover) {
       if (key) historyCoverByKey[key] = null;
       return;
@@ -1929,22 +1969,28 @@ async function batchLoadHistoryCovers() {
   try {
     const resp = await chrome.runtime.sendMessage({ type: "getCachedCoverUrls", tracks: allTracks });
     if (!resp?.ok || !resp?.covers) return;
-    const covers = resp.covers;
-    for (const [key, url] of Object.entries(covers)) {
-      if (url) historyCoverByKey[key] = url;
-    }
-    const renderToken = historyCoverRenderToken;
-    const items = elHistoryList?.querySelectorAll("[data-cover-key]") || [];
-    items.forEach((el) => {
-      const key = el.getAttribute("data-cover-key");
-      const url = key ? historyCoverByKey[key] : null;
-      if (typeof url === "string" && url) {
-        const coverEl = el.querySelector(".queueCover");
-        const coverBoxEl = el.querySelector(".queueCoverBox");
-        if (coverEl && coverBoxEl) showCoverImage(coverEl, coverBoxEl, url);
-      }
-    });
+    applyHistoryCoverUpdates(resp.covers);
   } catch {}
+}
+
+function applyHistoryCoverUpdates(covers) {
+  if (!covers || typeof covers !== "object") return;
+  for (const [key, url] of Object.entries(covers)) {
+    if (typeof url === "string" && url) historyCoverByKey[key] = url;
+  }
+  const items = elHistoryList?.querySelectorAll("[data-cover-key]") || [];
+  items.forEach((el) => {
+    const key = el.getAttribute("data-cover-key");
+    const url = key ? historyCoverByKey[key] : null;
+    if (typeof url === "string" && url) {
+      const coverEl = el.querySelector(".queueCover");
+      const coverBoxEl = el.querySelector(".queueCoverBox");
+      if (coverEl && coverBoxEl) showCoverImage(coverEl, coverBoxEl, url);
+    }
+  });
+  if (historyView === "detail" && historyDetailKey && typeof covers[historyDetailKey] === "string" && covers[historyDetailKey]) {
+    showCoverImage(elHistoryDetailCover, elHistoryDetailCoverBox, covers[historyDetailKey]);
+  }
 }
 
 async function importHistoryFile(file) {
@@ -2250,6 +2296,10 @@ port.onMessage.addListener(async (msg) => {
     applyPlayerState(msg.state);
     return;
   }
+  if (msg.type === "historyCoversResolved") {
+    applyHistoryCoverUpdates(msg.covers);
+    return;
+  }
   if (msg.type === "player.error") {
     const context = String(msg.context || "");
     const raw = msg.error ? String(msg.error) : __t("未知错误");
@@ -2447,6 +2497,13 @@ if (elBtnSoul && elSoulPanel) {
 
 if (elSoulClose) {
   elSoulClose.addEventListener("click", () => closeSoulPanel());
+}
+
+if (elBtnSoulRawToggle) {
+  elBtnSoulRawToggle.addEventListener("click", () => {
+    soulRawVisible = !soulRawVisible;
+    renderSoulContentView();
+  });
 }
 
 if (elSoulPanel) {

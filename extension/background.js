@@ -568,6 +568,44 @@ async function warmCacheTracks(tracks) {
   }
 }
 
+function coverKeyForTrack(track) {
+  const strip = (value) =>
+    String(value || "")
+      .toLowerCase()
+      .trim()
+      .replace(/[\s\-_–—·•、，,。.!！?？'"“”‘’()（）【】[\]{}<>《》:：;；/\\|]+/g, "");
+  const name = strip(track?.name);
+  const artist = strip(track?.artist);
+  return name && artist ? `${name}|${artist}` : "";
+}
+
+async function mapWithConcurrency(items, limit, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  async function run() {
+    while (cursor < items.length) {
+      const index = cursor++;
+      try {
+        results[index] = await worker(items[index], index);
+      } catch {
+        results[index] = null;
+      }
+    }
+  }
+  const workers = Math.min(Math.max(1, limit), items.length);
+  await Promise.all(Array.from({ length: workers }, run));
+  return results;
+}
+
+async function resolveAndCacheCover(track, base) {
+  const res = await sendNativeWithTimeout(
+    { type: "resolveTrackCover", track: normalizeTrackQuery(track) },
+    25000
+  );
+  if (!res?.ok || !res.id) return "";
+  return `${base}/cover/${res.id}`;
+}
+
 async function verifyAndFilterMusicdlPlay(
   suggestions,
   {
@@ -1664,9 +1702,42 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         return;
       }
       if (msg.type === "getCachedCoverUrls") {
-        const tracks = Array.isArray(msg.tracks) ? msg.tracks.map(normalizeTrackQuery).filter((t) => t?.name && t?.artist) : [];
-        const res = await sendNativeWithTimeout({ type: "getCachedCoverUrls", tracks }, 3000);
-        sendResponse(res || { ok: false, error: "no response" });
+        const seen = new Set();
+        const tracks = (Array.isArray(msg.tracks) ? msg.tracks : [])
+          .map(normalizeTrackQuery)
+          .filter((t) => {
+            if (!t?.name || !t?.artist) return false;
+            const key = coverKeyForTrack(t);
+            if (!key || seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+        const prefs = await getPreferences();
+        const base = musicdlApiBase(prefs);
+        const nativeRes = await sendNativeWithTimeout({ type: "getCachedCoverUrls", tracks }, 5000);
+        if (!nativeRes?.ok) {
+          sendResponse({ ok: false, error: nativeRes?.error || "no response" });
+          return;
+        }
+        const idMap = nativeRes.covers && typeof nativeRes.covers === "object" ? nativeRes.covers : {};
+        const covers = {};
+        const missing = [];
+        for (const track of tracks) {
+          const key = coverKeyForTrack(track);
+          if (!key) continue;
+          if (idMap[key]) covers[key] = `${base}/cover/${idMap[key]}`;
+          else missing.push(track);
+        }
+        sendResponse({ ok: true, covers });
+        if (missing.length) {
+          void mapWithConcurrency(missing, 6, async (track) => {
+            const url = await resolveAndCacheCover(track, base);
+            const key = coverKeyForTrack(track);
+            if (url && key) {
+              broadcast({ type: "historyCoversResolved", covers: { [key]: url } });
+            }
+          });
+        }
         return;
       }
       if (msg.type === "cleanupExpiredCache") {
