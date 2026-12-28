@@ -1007,7 +1007,7 @@ function buildPrompt(input) {
   let dj = String(djRaw).replace(/\r|\n/g, " ").trim().slice(0, 24);
   if (!dj) dj = "陪伴电台";
   const provider = input.provider || "qq";
-  const profile = input.profileSummary || "";
+  const profile = String(input.profileSummary || "").trim().slice(0, 1200);
   const scene = input.scene || "";
   const force = Boolean(input.forceProfileRefresh);
   const forceRecommend = Boolean(input.forceRecommend);
@@ -1016,15 +1016,16 @@ function buildPrompt(input) {
   const recentTracks = Array.isArray(input.recentTracks) ? input.recentTracks : [];
   const recentCompletedTracks = Array.isArray(input.recentCompletedTracks) ? input.recentCompletedTracks : [];
   const recentSkippedTracks = Array.isArray(input.recentSkippedTracks) ? input.recentSkippedTracks : [];
-  const feedbackSummary = String(input.feedbackSummary || "").trim();
+  const feedbackSummary = String(input.feedbackSummary || "").trim().slice(0, 400);
   const userNickname = String(input.userNickname || "").trim().slice(0, 16);
   const lang = input.lang || "zh";
   const isEn = lang === "en";
   const listFile = readListFile();
-  const listMd = listFile && listFile.ok ? String(listFile.content || "") : "";
+  // 仅保留最近的歌单记录，避免历史列表把 prompt 撑大
+  const listMd = listFile && listFile.ok ? String(listFile.content || "").trim().slice(-800) : "";
   const memMd = readMusicMemoryFile();
 
-  const fmtTracks = (items, limit = 20) =>
+  const fmtTracks = (items, limit = 12) =>
     items
       .slice(0, limit)
       .map((t) => {
@@ -1071,10 +1072,10 @@ function buildPrompt(input) {
     forceRecommend ? "true" : "false",
     "",
     isEn ? "[likedTracks (liked)]" : "【likedTracks（赞）】",
-    fmtTracks(likedTracks) || empty,
+    fmtTracks(likedTracks, 10) || empty,
     "",
     isEn ? "[dislikedTracks (disliked)]" : "【dislikedTracks（踩）】",
-    fmtTracks(dislikedTracks) || empty,
+    fmtTracks(dislikedTracks, 10) || empty,
     "",
     isEn ? "[Recently Played Tracks]" : "【最近播放歌曲】",
     fmtTracks(recentTracks) || empty,
@@ -1886,10 +1887,10 @@ function buildMusicIdeaPrompt(input) {
     mood || (isEn ? "(infer from conversation and scene)" : "（请从对话与场景推断）"),
     "",
     isEn ? "[likedTracks (liked)]" : "【likedTracks（赞）】",
-    fmtTracks(likedTracks) || empty,
+    fmtTracks(likedTracks, 10) || empty,
     "",
     isEn ? "[dislikedTracks (disliked)]" : "【dislikedTracks（踩）】",
-    fmtTracks(dislikedTracks) || empty,
+    fmtTracks(dislikedTracks, 10) || empty,
     "",
     isEn ? "[Recently Played Tracks]" : "【最近播放歌曲】",
     fmtTracks(recentTracks) || empty,
@@ -2902,7 +2903,7 @@ function getTimeSegment(date = new Date()) {
   return getLangTimeSegment(date, "zh");
 }
 
-function readMusicMemoryFile(maxChars = 6000) {
+function readMusicMemoryFile(maxChars = 2500) {
   try {
     const filePath = getMusicFilePath();
     if (!fs.existsSync(filePath)) return "";
@@ -3924,10 +3925,10 @@ readNativeMessageStream(async (msg) => {
         ht("host.djMemoryHint", lang),
         "",
         isEn ? "[likedTracks (liked)]" : "【likedTracks（赞）】",
-        fmtTracks(likedTracks) || empty,
+        fmtTracks(likedTracks, 10) || empty,
         "",
         isEn ? "[dislikedTracks (disliked)]" : "【dislikedTracks（踩）】",
-        fmtTracks(dislikedTracks) || empty,
+        fmtTracks(dislikedTracks, 10) || empty,
         "",
         isEn ? "[Recently Played Tracks]" : "【刚才已播放的歌曲】",
         recentTracksText,

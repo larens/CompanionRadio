@@ -915,6 +915,29 @@ async function onChat(text, options = {}) {
     } catch {}
   }
 
+  // 云端模型有时只反问「要不要我推荐」而返回空 play，这里自动追一次强制推荐，避免这一轮没有歌可播
+  if (
+    resp.result &&
+    Array.isArray(resp.result.play) &&
+    resp.result.play.length === 0 &&
+    resp.result.confirmRecommend === true
+  ) {
+    const retryResp = await Promise.race([
+      sendNative({ ...payload, forceRecommend: true }),
+      new Promise((resolve) => setTimeout(() => resolve({ ok: false, error: "timeout" }), 135000)),
+    ]);
+    if (retryResp?.ok && Array.isArray(retryResp.result?.play) && retryResp.result.play.length > 0) {
+      const firstSay = String(resp.result.say || "").trim();
+      const retrySay = String(retryResp.result.say || "").trim();
+      retryResp.result.say = [firstSay, retrySay].filter(Boolean).join("\n\n");
+      retryResp.result.confirmRecommend = false;
+      retryResp.result.confirmQuestion = "";
+      resp.result = retryResp.result;
+      resp.toolContext = retryResp.toolContext || resp.toolContext;
+      if (retryResp.profileSummary) resp.profileSummary = retryResp.profileSummary;
+    }
+  }
+
   try {
     if (resp.result && typeof resp.result === "object" && Array.isArray(resp.result.play)) {
       const radioPolicy = await getRadioPolicy();
